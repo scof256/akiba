@@ -1,3 +1,5 @@
+import jsQR from "jsqr";
+import { inflateSync } from "node:zlib";
 import assert from "node:assert/strict";
 import { randomUUID, createHmac } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
@@ -116,10 +118,21 @@ export async function coreTests(
       const url = "/verify/" + r.code;
       assert.match(await get(url), /Jo Example/);
       const pdf = await fetch(base + "/api/certificate?code=" + r.code);
-      assert.equal(
-        (await PDFDocument.load(await pdf.arrayBuffer())).getPageCount(),
-        1,
-      );
+      const doc = await PDFDocument.load(await pdf.arrayBuffer());
+      assert.equal(doc.getPageCount(), 1);
+      const verification = "https://akiba.agents256.com" + url;
+      assert.equal(doc.getSubject(), verification);
+      const image = doc.context
+        .enumerateIndirectObjects()
+        .map(([, o]) => o)
+        .find((o) => o.dict?.toString().includes("/Subtype /Image"));
+      const rgb = inflateSync(image.contents),
+        rgba = new Uint8ClampedArray(480 * 480 * 4);
+      for (let i = 0; i < 480 * 480; i++) {
+        rgba.set(rgb.subarray(i * 3, i * 3 + 3), i * 4);
+        rgba[4 * i + 3] = 255;
+      }
+      assert.equal(jsQR(rgba, 480, 480).data, verification);
       db.prepare("UPDATE receipts SET state='refunded' WHERE product=?").run(
         id,
       );

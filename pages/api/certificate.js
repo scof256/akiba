@@ -6,9 +6,15 @@ export default async function handler(req, res) {
   if (req.method !== "GET") return res.status(405).end();
   const cert = await certificate(req.query.code);
   if (!cert) return res.status(404).end();
-  const url = "https://akiba.app/verify/" + cert.code;
+  // Keep certificate identifiers on the marketplace until the vanity domain is connected.
+  const origin =
+    process.env.AKIBA_CERTIFICATE_ORIGIN === "https://akiba.app"
+      ? "https://akiba.app"
+      : "https://akiba.agents256.com";
+  const url = origin + "/verify/" + cert.code;
   const pdf = await PDFDocument.create(),
     page = pdf.addPage([842, 595]);
+  pdf.setSubject(url);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold),
     regular = await pdf.embedFont(StandardFonts.Helvetica);
   const green = rgb(0.05, 0.25, 0.18),

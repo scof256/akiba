@@ -182,6 +182,7 @@ test("Public pages, seller, private delivery and buyer", async (t) => {
         VERCEL: "",
         RESEND_API_KEY: "",
         OPENAI_API_KEY: "",
+        AKIBA_CERTIFICATE_ORIGIN: "",
         PESAPAL_CONSUMER_KEY: "",
         DATABASE_URL: "",
         POSTGRES_URL: "",

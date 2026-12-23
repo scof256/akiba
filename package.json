@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "node --test smoke.mjs tests/supabase.mjs",
-    "assets": "tailwindcss -i theme.css -o public/site.css --minify && cp node_modules/@lottiefiles/lottie-player/dist/lottie-player.js public/player.js",
+    "test": "node --test smoke.mjs tests/supabase.mjs tests/pesapal.mjs",
+    "assets": "node scripts/mobile-assets.mjs && tailwindcss -i theme.css -o public/site.css --minify && cp node_modules/@lottiefiles/lottie-player/dist/lottie-player.js public/player.js",
     "dev": "npm run assets && next dev --webpack",
     "build": "npm run assets && next build --webpack",
     "start": "next start",

@@ -188,6 +188,22 @@ export function EventEditor({ event: e, wallet, user, now }) {
           Every ticket draws from the venue capacity and its own limit. Use zero
           for free entry. Buyers can book up to ten places.
         </p>
+        <div className="ug-row">
+          {["General", "VIP", "Student", "Online"].map((name) => (
+            <button
+              type="button"
+              key={name}
+              disabled={
+                types.length >= 12 || types.some((t) => t.name === name)
+              }
+              onClick={() =>
+                setTypes([...types, { name, capacity: 25, price: 0 }])
+              }
+            >
+              + {name}
+            </button>
+          ))}
+        </div>
         {types.map((t, i) => (
           <div key={i} className="ev-type">
             <label>
@@ -251,8 +267,8 @@ export function EventEditor({ event: e, wallet, user, now }) {
               Connect a wallet before publishing →
             </a>
           )}
-          Paid tickets start at UGX 1,000. You receive 80% of sales. Payouts
-          become eligible 24 hours after the event ends.
+          Paid tickets start at UGX 1,000. You receive 90% of sales. Earnings
+          become available after seven days and once the event ends.
         </div>
       )}
       <p>
@@ -397,6 +413,43 @@ export function Organizer(props) {
       <When event={e} />
       {e.state !== "draft" && e.state !== "cancelled" && (
         <Share title={e.title} path={path} origin={origin} />
+      )}
+      {props.mine && (
+        <form
+          className="ug-stack ug-card"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            const fields = Object.fromEntries(new FormData(ev.currentTarget));
+            run(async () => {
+              const r = await fetch("/api/v1/replay", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ...fields, event: e.id }),
+              });
+              if (!r.ok) throw Error((await r.json()).error);
+              location.reload();
+            });
+          }}
+        >
+          <h2>After the event</h2>
+          <small>
+            Only confirmed attendees see these links after the event ends.
+          </small>
+          {["recording", "slides"].map((k) => (
+            <label key={k}>
+              {k === "slides" ? "Slide deck" : "Recording"}
+              <input
+                name={k}
+                type="url"
+                placeholder="https://"
+                defaultValue={props.replay?.[k]}
+              />
+            </label>
+          ))}
+          <button disabled={busy} className="ak-cta">
+            Save resources
+          </button>
+        </form>
       )}
       <div className="ev-metrics">
         {[
@@ -613,7 +666,11 @@ export function Door({ event: e, stats: initial }) {
         .then(setStats)
         .catch(() => {});
     } catch (err) {
-      setResult({ ok: false, message: err.message });
+      setResult({
+        ok: false,
+        message:
+          err.status === 409 ? "409 Conflict · " + err.message : err.message,
+      });
     } finally {
       setBusy(false);
       inFlight.current = false;

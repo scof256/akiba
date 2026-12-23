@@ -1,3 +1,8 @@
+import { buildDraft } from "../../../lib/builder";
+import { grade } from "../../../lib/courses";
+import { guest } from "../../../lib/db";
+import { trustAction } from "../../../lib/earnings";
+import { httpsLink } from "../../../lib/commerce.mjs";
 import { manageCategory } from "../../../lib/category-admin";
 import { storeKey } from "../../../lib/categories";
 import { review, importStatements } from "../../../lib/review";
@@ -108,6 +113,29 @@ export default async function handler(req, res) {
       );
     }
     const user = await member(req);
+    if (action === "builder") return res.json(await buildDraft(user, body));
+    if (action === "grade")
+      return res.json(await grade(user || (await guest(req)), body));
+    if (action === "trust") return res.json(await trustAction(user, body));
+    if (action === "replay") {
+      check(user, "Sign in first.", 401);
+      let recording, slides;
+      try {
+        recording = httpsLink(body.recording);
+        slides = httpsLink(body.slides);
+      } catch {
+        check(false, "Use secure HTTPS links.");
+      }
+      const changed = await query(
+        "INSERT INTO ak_replays SELECT id,$1,$2 FROM ak_events WHERE id=$3 AND owner=$4 AND state<>'cancelled' ON CONFLICT(event_id) DO UPDATE SET recording=$1,slides=$2 RETURNING event_id",
+        recording,
+        slides,
+        String(body.event),
+        user.id,
+      );
+      check(changed.length, "Organizer access required.", 403);
+      return res.json({ ok: true });
+    }
     if (action === "categories")
       return res.json(await manageCategory(user, body));
     if (action === "review") return res.json(await review(user, body));
@@ -145,7 +173,9 @@ export default async function handler(req, res) {
     if (action === "checkout") {
       await checkMode();
       const order = await createOrder({ user, browser, body });
-      return res.status(202).json({ id: order.id, mode: paymentMode() });
+      return res
+        .status(202)
+        .json({ id: order.id, url: order.url, mode: paymentMode() });
     }
     if (["file", "status", "simulate", "dispute"].includes(action)) {
       const row = await getOrder(user, browser, id);

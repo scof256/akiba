@@ -1,3 +1,7 @@
+import dynamic from "next/dynamic";
+const CourseEditor = dynamic(() => import("./CourseEditor"));
+import { Promo } from "./Promo";
+import { discount, normalize, promos, equivalent } from "../lib/commerce.mjs";
 import { ugx } from "../lib/market";
 import { useState } from "react";
 import { Categories, ListingAssistant } from "./ListingTools";
@@ -50,13 +54,16 @@ export default function Shop({
   code,
   referrer,
   offers = [],
+  mode,
   paid,
   demo,
   archived,
   unavailable,
   messages = [],
 }) {
+  const [promo, setPromo] = useState(code || "");
   const [p = {}] = rows;
+  const [kind, setKind] = useState(p.kind || "digital");
   const [path, setPath] = useState(p.category || "");
   if (view === "products" || view === "wishlists")
     return (
@@ -98,6 +105,7 @@ export default function Shop({
           fields={{ id: p.id }}
           label="Save product"
         >
+          <CourseEditor initial={p.course} kind={kind} setKind={setKind} />
           <label>
             Name
             <input
@@ -110,7 +118,11 @@ export default function Shop({
           </label>
           <label>
             Product type
-            <select name="kind" defaultValue={p.kind}>
+            <select
+              name="kind"
+              value={kind}
+              onChange={(e) => setKind(e.target.value)}
+            >
               <option value="digital">Digital product</option>
               <option value="ebook">E-book</option>
               <option value="course">Course or tutorial</option>
@@ -140,6 +152,10 @@ export default function Shop({
               defaultValue={p.description}
               placeholder="Public description"
             />
+          </label>
+          <label>
+            <input type="checkbox" name="health" /> Health content · include a
+            medical disclaimer
           </label>
           <ListingAssistant onCategory={setPath} />
           <label>
@@ -177,6 +193,10 @@ export default function Shop({
         </p>
       );
     const amount = total(rows);
+    const net =
+      id && Object.hasOwn(promos, normalize(promo))
+        ? discount(amount, promo)
+        : amount;
     const login =
       "/login?next=/checkout" +
       (id ? "&product=" + encodeURIComponent(id) : "");
@@ -246,7 +266,14 @@ export default function Shop({
                 </p>
               ))}
             <div className="panel pad">
-              <h2>Subtotal {money(amount)}</h2>
+              <h2>Subtotal {money(net)}</h2>
+              <small>{equivalent(net)}</small>
+              {mode?.startsWith("pesapal") && p.kind !== "membership" && (
+                <p>
+                  Pesapal · MTN MoMo, Airtel Money or card{" "}
+                  {mode === "pesapal-sandbox" ? "(sandbox)" : ""}
+                </p>
+              )}
               {!user && p.kind === "membership" ? (
                 <a className="btn" href={login}>
                   Log in to check out
@@ -254,7 +281,11 @@ export default function Shop({
               ) : id && p.variants ? (
                 <a href={"/l/" + id}>Choose a version</a>
               ) : (
-                <Form action={id ? "buy" : "pay"} fields={{ id }}>
+                <Form
+                  action={id ? "buy" : "pay"}
+                  fields={{ id, ref: referrer }}
+                >
+                  {id && <Promo code={promo} setCode={setPromo} />}
                   {!user && (
                     <>
                       <label>
@@ -314,6 +345,11 @@ export default function Shop({
               ),
             )}
           </div>
+          {!!r.course && (
+            <a className="btn" href={"/learn/" + r.id}>
+              Start course and quiz
+            </a>
+          )}
           {r.filename && (
             <a className="btn" href={"/api/download?id=" + r.id}>
               Download {r.filename}

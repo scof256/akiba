@@ -1,3 +1,4 @@
+import { Trust } from "./Promo";
 import { Cards, Form } from "./Shared";
 export default function Account({
   view,
@@ -40,6 +41,7 @@ export default function Account({
     return (
       <>
         <h1>{profile.name || "Creator"}</h1>
+        <Trust item={profile} />
         <p>{profile.bio}</p>
         <div className="bar">
           {profile.website && <a href={profile.website}>Website</a>}

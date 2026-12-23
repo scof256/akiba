@@ -353,8 +353,9 @@
   color: #095335;
 }
 .ev-result.stop {
-  background: #ffe5dc;
-  color: #912b0b;
+  background: #ffe3e3;
+  color: #970e19;
+  border: 2px solid #c82333;
 }
 .ev-video {
   max-height: 48vh;

@@ -1,3 +1,5 @@
+import { Promo } from "./Promo";
+import { discount, normalize, promos, equivalent } from "../lib/commerce.mjs";
 import { useCategories } from "./CategoryContext";
 import { Categories, ListingAssistant } from "./ListingTools";
 import { storeKey } from "../lib/categories";
@@ -45,13 +47,17 @@ const date = (n) =>
     year: "numeric",
   });
 export function Mode({ mode }) {
-  return mode === "live" ? null : (
+  return mode === "pesapal-live" ? (
+    <p>Pesapal · MTN MoMo, Airtel Money or card</p>
+  ) : mode === "live" ? null : (
     <div className="ug-note">
       {mode === "disabled"
         ? "Mobile Money setup is pending. Payments and wallet linking are unavailable."
         : mode === "local"
           ? "Local simulator · No money moves."
-          : "Sandbox · Only use provider test numbers."}
+          : mode === "pesapal-sandbox"
+            ? "Pesapal sandbox · Test payments only."
+            : "Sandbox · Only use provider test numbers."}
     </div>
   );
 }
@@ -115,7 +121,7 @@ export function Share({ title, path, origin }) {
     </div>
   );
 }
-export function Phone({ fixed }) {
+export function Phone({ fixed, hosted }) {
   return (
     <div className="ug-fields">
       <label>
@@ -130,7 +136,7 @@ export function Phone({ fixed }) {
         />
       </label>
       <label>
-        Network
+        {hosted ? "Phone network (card also available at checkout)" : "Network"}
         <select name="network" defaultValue={fixed || "mtn"} disabled={!!fixed}>
           {Object.entries(networks).map(([value, name]) => (
             <option value={value} key={value}>
@@ -167,8 +173,8 @@ function Connect({ mode }) {
     <form onSubmit={submit} className="ug-card ug-stack">
       <h2>Connect your payout wallet</h2>
       <p>
-        Receive 80% of each UGX sale on your phone. The first three sales have a
-        24-hour hold until your creator identity is verified.
+        Keep 90% of direct and ticket sales and 80% of marketplace sales.
+        Earnings have a seven-day hold. Verify your identity before withdrawal.
       </p>
       <Mode mode={mode} />
       <Phone fixed={sent?.network} />
@@ -244,16 +250,19 @@ function Earnings({ mode, wallet, transfers, products, origin }) {
         </span>
         <div>
           <small>
-            Sent to {networks[wallet.network]} · {wallet.phone}
+            Linked to {networks[wallet.network]} · {wallet.phone}
           </small>
-          <h1>{sum(["paid"])}</h1>
+          <h2>UGX sales</h2>
+          <a href="/earnings" className="ug-link">
+            Check available USD and request payout →
+          </a>
         </div>
         <div className="ug-fields">
           <div>
             On hold<h3>{sum(["held"])}</h3>
           </div>
           <div>
-            Awaiting payout<h3>{sum(["queued", "processing"])}</h3>
+            Released from hold<h3>{sum(["queued", "processing"])}</h3>
           </div>
         </div>
       </section>
@@ -376,6 +385,7 @@ function Publish({ origin, stores }) {
           category: data.get("category"),
           options: [],
           installments: data.has("installments"),
+          health: data.has("health"),
         };
         for (const k of ["title", "description", "site", "language", "cover"])
           body[k] = data.get(k);
@@ -467,6 +477,10 @@ function Publish({ origin, stores }) {
         <label>
           Cover image URL (optional)
           <input type="url" name="cover" placeholder="https://" />
+        </label>
+        <label>
+          <input name="health" type="checkbox" /> Health content · add the
+          medical disclaimer
         </label>
         <label>
           Public voice introduction (optional, 60 seconds, 2 MiB)
@@ -676,6 +690,12 @@ function Pending({ id, mode }) {
   );
 }
 function Pay({ product, tier, amount, deposit, mode, referrer, parent }) {
+  const [code, setCode] = useState("");
+  const net = discount(
+      amount,
+      Object.hasOwn(promos, normalize(code)) ? code : "",
+    ),
+    due = deposit ? depositFor(net) : net;
   const [pending, start] = useState(null),
     key = useRef(null);
   const { run, error, busy } = useAction();
@@ -685,18 +705,19 @@ function Pay({ product, tier, amount, deposit, mode, referrer, parent }) {
     const data = Object.fromEntries(new FormData(e.currentTarget));
     run(async () => {
       key.current ||= crypto.randomUUID();
-      start(
-        await api("checkout", {
-          ...data,
-          product,
-          tier,
-          amount,
-          deposit,
-          parent,
-          ref: referrer,
-          requestKey: key.current,
-        }),
-      );
+      const result = await api("checkout", {
+        ...data,
+        product,
+        tier,
+        amount: due,
+        code,
+        deposit,
+        parent,
+        ref: referrer,
+        requestKey: key.current,
+      });
+      if (result.url) location.assign(result.url);
+      else start(result);
     });
   }
   return (
@@ -708,15 +729,26 @@ function Pay({ product, tier, amount, deposit, mode, referrer, parent }) {
           <input name="name" required maxLength={80} autoComplete="name" />
         </label>
       )}
-      <Phone />
+      <Phone hosted={mode.startsWith("pesapal")} />
+      {!parent && <Promo {...{ code, setCode }} />}
+      <small>
+        {ugx(due)} · {equivalent(due, "UGX")}
+        {deposit && " now, " + ugx(net - due) + " later"}
+      </small>
       <small>
         {parent
           ? "Use the same phone and network as your deposit."
-          : "Approve on your phone. Your purchase will appear in this browser’s vault."}
+          : mode.startsWith("pesapal")
+            ? "Choose Mobile Money or card at Pesapal."
+            : "Approve on your phone. Your purchase will appear in this browser’s vault."}
       </small>
       {error}
       <Button type="submit" disabled={busy || mode === "disabled"}>
-        {busy ? "Requesting payment…" : "Pay " + ugx(amount) + " with MoMo"}
+        {busy
+          ? "Requesting payment…"
+          : "Pay " +
+            ugx(due) +
+            (mode.startsWith("pesapal") ? " with Pesapal" : " with MoMo")}
       </Button>
     </form>
   );
@@ -786,7 +818,7 @@ export function MobileBuy({
           <Pay
             key={tier + partial}
             {...{ tier, mode, referrer }}
-            amount={partial ? depositFor(amount) : amount}
+            amount={amount}
             deposit={partial}
             product={item.id}
           />
@@ -948,7 +980,7 @@ export default function Uganda(props) {
             USD orders & library
           </a>
         ) : (
-          <a className="ug-link" href="/payouts">
+          <a className="ug-link" href="/earnings">
             Stripe payouts
           </a>
         )}
@@ -1067,6 +1099,9 @@ function Review({ cases, wallets, refunds }) {
       <h1>Marketplace review</h1>
       <a className="ug-link" href="/admin/categories">
         Manage categories →
+      </a>
+      <a className="ug-link" href="/earnings">
+        KYC and payout approvals
       </a>
       <h2>Failed ticket refunds</h2>
       {!refunds.length && <p>No refunds need review.</p>}

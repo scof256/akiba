@@ -1,10 +1,11 @@
+import dynamic from "next/dynamic";
 import { Menu, ChevronDown } from "lucide-react";
 import { StoreHead } from "../components/ShareHead";
 import { load } from "../lib/store";
-import Uganda from "../components/Uganda";
-import Shop from "../components/Shop";
-import Business from "../components/Business";
-import Account from "../components/Account";
+const Uganda = dynamic(() => import("../components/Uganda"));
+const Shop = dynamic(() => import("../components/Shop"));
+const Business = dynamic(() => import("../components/Business"));
+const Account = dynamic(() => import("../components/Account"));
 import Marketplace, { Header, Footer } from "../components/Marketplace";
 export async function getServerSideProps(ctx) {
   return load(ctx);
@@ -17,6 +18,7 @@ const menu = [
   ["Products", "/products"],
   ["Customers", "/customers"],
   ["Sales", "/dashboard/sales"],
+  ["Earnings and KYC", "/earnings"],
   ["Payouts", "/payouts"],
   ["Analytics", "/dashboard/audience"],
   ["Churn", "/dashboard/churn"],

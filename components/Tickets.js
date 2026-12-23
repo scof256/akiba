@@ -1,3 +1,5 @@
+import { Promo } from "./Promo";
+import { discount, normalize, promos, equivalent } from "../lib/commerce.mjs";
 import { useState, useRef, useEffect } from "react";
 import { Button } from "@openuidev/react-ui/Button";
 import {
@@ -120,7 +122,11 @@ export function EventDetail({
     key = useRef(null);
   const tier = e.types.find((t) => t.id === selected);
   const state = saleState(e, time);
-  const total = tier.price * qty;
+  const [code, setCode] = useState("");
+  const total = discount(
+    tier.price * qty,
+    Object.hasOwn(promos, normalize(code)) ? code : "",
+  );
   useEffect(() => {
     const timer = setInterval(() => setTime(Date.now()), 15000);
     return () => clearInterval(timer);
@@ -136,10 +142,11 @@ export function EventDetail({
         type: selected,
         names: data.getAll("attendee"),
         amount: total,
+        code,
         phone: data.get("phone"),
         network: data.get("network"),
       });
-      location.assign("/events/tickets/" + booking.id);
+      location.assign(booking.url || "/events/tickets/" + booking.id);
     });
   }
   return (
@@ -267,16 +274,19 @@ export function EventDetail({
               {total > 0 && (
                 <>
                   <Mode mode={mode} />
-                  <Phone />
+                  <Promo {...{ code, setCode }} />
+                  <Phone hosted={mode.startsWith("pesapal")} />
                   <small>
-                    Pay within 10 minutes or before the event ends, whichever
+                    Pay within 15 minutes or before the event ends, whichever
                     comes first. Only enter your PIN on your phone.
                   </small>
                 </>
               )}
               <div className="ug-row">
                 <b>Total</b>
-                <h3>{price(total)}</h3>
+                <h3>
+                  {price(total)} {total > 0 && equivalent(total, "UGX")}
+                </h3>
               </div>
               <small>
                 Tickets appear in My tickets under {user.email}. The organizer
@@ -444,6 +454,21 @@ export function Receipt({ booking: b, now }) {
             </a>
             <small>Save before travelling to the venue.</small>
           </div>
+          {b.replay && (
+            <section className="ug-card ug-stack">
+              <h2>Event resources</h2>
+              {b.replay.recording && (
+                <a href={b.replay.recording} rel="noreferrer">
+                  Watch recording
+                </a>
+              )}
+              {b.replay.slides && (
+                <a href={b.replay.slides} rel="noreferrer">
+                  Download slides
+                </a>
+              )}
+            </section>
+          )}
           {b.passes.map((pass, i) => (
             <article key={pass.id} className="ev-pass">
               <header>

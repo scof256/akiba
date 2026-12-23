@@ -1,3 +1,4 @@
+import { coreTests } from "./tests/core.mjs";
 import { eventTests, gatewayEventTests } from "./tests/events.mjs";
 import Stripe from "stripe";
 import { get as httpGet } from "node:http";
@@ -180,6 +181,9 @@ test("Public pages, seller, private delivery and buyer", async (t) => {
         ...process.env,
         VERCEL: "",
         RESEND_API_KEY: "",
+        OPENAI_API_KEY: "",
+        AKIBA_CERTIFICATE_ORIGIN: "",
+        PESAPAL_CONSUMER_KEY: "",
         DATABASE_URL: "",
         POSTGRES_URL: "",
         SUPABASE_DB_URL: "",
@@ -1397,7 +1401,7 @@ test("Public pages, seller, private delivery and buyer", async (t) => {
       assert.equal(report.status, 200);
       assert.equal(
         (await getProps("/wallet", owner)).transfers.every(
-          (x) => x.status === "paid",
+          (x) => x.status === "queued",
         ),
         true,
       );
@@ -1425,6 +1429,7 @@ test("Public pages, seller, private delivery and buyer", async (t) => {
       await api("file?id=" + sale, null, guest, 403);
     },
   );
+  await coreTests(t, { base, get, getProps, post, db, owner, buyer, signIn });
   await eventTests(t, {
     db,
     base,
@@ -1468,6 +1473,7 @@ test("Gateway verifies references and amounts before fulfilling signed callbacks
         POSTGRES_URL: "",
         SQLITE_FILE: file,
         PAWAPAY_TOKEN: "fixture",
+        PESAPAL_CONSUMER_KEY: "",
         PAWAPAY_LIVE: "0",
         AKIBA_SIMULATOR: "0",
         MOMO_CALLBACK_SECRET: secret,
@@ -1551,7 +1557,7 @@ test("Gateway verifies references and amounts before fulfilling signed callbacks
       assert.equal((await callback()).status, 204);
       assert.deepEqual(
         { ...db.prepare("SELECT amount,status FROM ak_transfers").get() },
-        { amount: 9600, status: "paid" },
+        { amount: 10800, status: "held" },
       );
       assert.equal(
         db.prepare("SELECT count(*) AS n FROM ak_licenses").get().n,

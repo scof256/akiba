@@ -1,3 +1,5 @@
+import { equivalent, health, disclaimer } from "../lib/commerce.mjs";
+import { Trust } from "./Promo";
 import { useCategories } from "./CategoryContext";
 import { useEffect, useState, useRef } from "react";
 import { Button } from "@openuidev/react-ui/Button";
@@ -211,7 +213,12 @@ function CategoryTiles() {
               >
                 <span>
                   {icon || image ? (
-                    <img src={categoryMedia(icon || image)} alt="" />
+                    <img
+                      loading="lazy"
+                      decoding="async"
+                      src={categoryMedia(icon || image)}
+                      alt=""
+                    />
                   ) : (
                     <Icon size={29} strokeWidth={1.9} />
                   )}
@@ -249,6 +256,8 @@ export function Cover({ item }) {
     return (
       <img
         className="ak-art"
+        loading="lazy"
+        decoding="async"
         alt={item.title}
         referrerPolicy="no-referrer"
         src={item.cover}
@@ -305,7 +314,7 @@ function CatalogCard({ item, selected, toggle }) {
           item.sample
             ? "/preview/" + item.id
             : item.slug
-              ? sharePath(item.handle, item.slug)
+              ? sharePath(item.handle, item.slug) + "?ref=discover"
               : "/l/" + item.id + "?ref=discover"
         }
       >
@@ -322,7 +331,9 @@ function CatalogCard({ item, selected, toggle }) {
             {categoryName(item.category) || item.kind}
           </span>
           <h3>{item.title}</h3>
-          <p>{item.creator || "AKIBA creator"}</p>
+          <p>
+            {item.creator || "AKIBA creator"} <Trust item={item} />
+          </p>
           <strong>
             {item.sample
               ? ugx(item.options[0][2])
@@ -330,6 +341,12 @@ function CatalogCard({ item, selected, toggle }) {
                 ? ugx(item.price)
                 : money(item.price)}
             {item.kind === "membership" ? "/mo" : ""}
+            {!item.sample && item.price > 0 && (
+              <small>
+                {" "}
+                · {equivalent(item.price, item.slug ? "UGX" : "USD")}
+              </small>
+            )}
           </strong>
         </div>
       </a>
@@ -664,7 +681,18 @@ function Detail({
               </a>
             )}
           </div>
-          <p>{item.description}</p>
+          <Trust item={item} />
+          <p>{item.description?.replaceAll(disclaimer, "")}</p>
+          {(item.description?.includes(disclaimer) ||
+            health(item.category, item.title, item.description)) && (
+            <aside className="ug-card">{disclaimer}</aside>
+          )}
+          {item.price > 0 && (
+            <small>
+              {item.slug ? ugx(item.price) : money(item.price)} ·{" "}
+              {equivalent(item.price, item.slug ? "UGX" : "USD")}
+            </small>
+          )}
           {mobile ? (
             <MobileBuy
               {...{ item, mobile, user, wallet, mode, referrer, origin }}

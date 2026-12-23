@@ -22,7 +22,10 @@ export async function api(action, body) {
   const data = await res
     .json()
     .catch(() => ({ error: "Check your connection and try again." }));
-  if (!res.ok || data.error) throw Error(data.error || "Try again.");
+  if (!res.ok || data.error)
+    throw Object.assign(Error(data.error || "Try again."), {
+      status: res.status,
+    });
   return data;
 }
 export const price = (amount) =>

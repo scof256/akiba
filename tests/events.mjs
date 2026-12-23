@@ -124,6 +124,7 @@ export async function eventTests(
       await Promise.all([pay(sale), pay(sale)]);
       receipt = await status(sale);
       assert.equal(receipt.status, "confirmed");
+      assert.equal(Number(receipt.expires) - Number(receipt.created), 900000);
       assert.equal(receipt.passes.length, 2);
       assert.notEqual(receipt.passes[0].code, receipt.passes[1].code);
       assert.equal((await visit("/events/tickets/" + sale, other)).status, 404);
@@ -151,7 +152,7 @@ export async function eventTests(
         (x) => x.order_id === sale,
       );
       assert.equal(transfer.status, "held");
-      assert.equal(transfer.amount, 16000);
+      assert.equal(transfer.amount, 18000);
       assert.equal((await getProps(path)).event.remaining, 1);
       await get("/events/tickets", buyer);
     },
@@ -190,6 +191,48 @@ export async function eventTests(
         { event: id, action: "cancelOrder", booking: receipt.booking },
         owner,
         409,
+      );
+    },
+  );
+  await t.test(
+    "Recording and slides are only released to confirmed buyers after the event",
+    async () => {
+      const resource = "https://example.org/replay";
+      const replay = (cookie) =>
+        fetch(base + "/api/v1/replay", {
+          method: "POST",
+          headers: { cookie, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            event: id,
+            recording: resource,
+            slides: "https://example.org/deck",
+          }),
+        });
+      assert.equal((await replay(other)).status, 403);
+      assert.equal((await replay(owner)).status, 200);
+      assert.equal((await status(receipt.booking)).replay, undefined);
+      const original = db
+        .prepare("SELECT starts,ends,opens,closes FROM ak_events WHERE id=?")
+        .get(id);
+      db.prepare(
+        "UPDATE ak_events SET starts=?,ends=?,opens=?,closes=? WHERE id=?",
+      ).run(
+        Date.now() - 60000,
+        Date.now() - 1,
+        Date.now() - 120000,
+        Date.now() - 2000,
+        id,
+      );
+      assert.equal((await status(receipt.booking)).replay.recording, resource);
+      assert.ok(!(await get(path)).includes(resource));
+      db.prepare(
+        "UPDATE ak_events SET starts=?,ends=?,opens=?,closes=? WHERE id=?",
+      ).run(
+        original.starts,
+        original.ends,
+        original.opens,
+        original.closes,
+        id,
       );
     },
   );
@@ -473,7 +516,7 @@ export async function gatewayEventTests(base, secret, run) {
     "UPDATE ak_transfers SET due=0 WHERE status='held' AND order_id IN (SELECT id FROM ak_bookings)",
   );
   await jobs();
-  assert.equal((await transfer()).status, "paid");
+  assert.equal((await transfer()).status, "queued");
   assert.equal(
     (
       await run(

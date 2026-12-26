@@ -2604,3 +2604,57 @@ div.ak-blank {
   color: var(--green);
   font-size: 14px;
 }
+
+.ak-identity {
+  display: block;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ak-support { max-width: 740px; overflow-wrap: anywhere; }
+.ak-support p { white-space: pre-wrap; }
+.ak-support article { scroll-margin-top: 100px; }
+.ak-vendor { display: grid; gap: 18px; min-width: 0; }
+.ak-vendor-head, .ak-vendor-link, .ak-vendor-head nav, .ak-vendor-head .btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ak-vendor-head, .ak-vendor-link { justify-content: space-between; }
+.ak-vendor-link { margin-bottom: 18px; }
+.ak-vendor-head h1 { margin: 0; }
+.ak-vendor-head .btn { font-size: 14px; padding: 12px 14px; }
+.ak-vendor-head .btn:last-child { background: var(--pine); }
+.ak-vendor small, .ak-vendor-link small { color: var(--muted); font-size: 14px; }
+.ak-shortcuts, .ak-vendor-totals, .ak-vendor-lists {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+}
+.ak-vendor-lists { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.ak-shortcuts a, .ak-vendor-totals span { display: flex; align-items: center; gap: 8px; }
+.ak-shortcuts a {
+  background: #e7f2eb;
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 14px;
+}
+.ak-vendor svg { flex-shrink: 0; }
+.ak-vendor .panel { margin: 0; padding: 18px; display: grid; align-content: start; gap: 10px; }
+.ak-vendor-totals span { font-size: 14px; justify-content: space-between; }
+.ak-vendor-totals strong { font-size: clamp(18px, 2vw, 24px); color: var(--pine); }
+.ak-vendor-item { display: grid; gap: 5px; padding: 12px 0; border-top: 1px solid var(--line); }
+.ak-vendor-item a:last-child, .ak-vendor-lists .ug-row a { font-size: 14px; }
+@media (max-width: 1100px) {
+  .ak-shortcuts, .ak-vendor-totals { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 740px) {
+  .ak-vendor-lists { grid-template-columns: minmax(0,1fr); }
+  .ak-vendor .panel, .ak-shortcuts a { padding: 12px; }
+  .ak-vendor-totals span { font-size: 13px; }
+  .ak-vendor-totals svg { display: none; }
+  .ak-vendor-head nav { width: 100%; }
+  .ak-vendor-head .btn { flex: 1; justify-content: center; padding-inline: 5px; }
+}

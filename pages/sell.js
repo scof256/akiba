@@ -32,20 +32,20 @@ export default function Sell({ user, origin, offers, enabled }) {
       <main className="ak-wrap ak-selling">
         <h1>Sell on AKIBA</h1>
         <p>
-          List your products for free. Choose a price in UGX or USD and share
-          your link with buyers.
+          Use your vendor account to publish products and events, track sales
+          and manage promotions.
         </p>
         <div className="ug-row ak-seller-entry">
           {user ? (
-            <a className="ak-cta" href="/create">
-              Create a product <ArrowRight size={18} />
+            <a className="ak-cta" href="/dashboard">
+              Vendor dashboard <ArrowRight size={18} />
             </a>
           ) : (
             <>
-              <a className="ak-cta" href="/signup?next=/create">
-                Create a free account
+              <a className="ak-cta" href="/signup?next=/dashboard">
+                Create a vendor account
               </a>
-              <a href="/login?next=/create">Sign in</a>
+              <a href="/login?next=/dashboard">Sign in</a>
             </>
           )}
         </div>

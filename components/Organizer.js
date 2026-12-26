@@ -31,7 +31,7 @@ async function encodePhoto(file) {
   return canvas.toDataURL("image/jpeg", 0.88).split(",")[1];
 }
 
-export function EventEditor({ event: e, wallet, user, now }) {
+export function EventEditor({ event: e, wallet, user, mode }) {
   const [types, setTypes] = useState(
     e?.types || [{ name: "General admission", capacity: 100, price: 0 }],
   );
@@ -39,14 +39,12 @@ export function EventEditor({ event: e, wallet, user, now }) {
   function change(i, values) {
     setTypes(types.map((t, n) => (i === n ? { ...t, ...values } : t)));
   }
-  function submit(evt) {
-    evt.preventDefault();
-    const { flyer, ...body } = Object.fromEntries(
-      new FormData(evt.currentTarget),
-    );
-    const publish = evt.nativeEvent.submitter?.value === "publish";
+  function save(form, publish) {
+    if (busy || !form.reportValidity()) return;
+    const { flyer, ...body } = Object.fromEntries(new FormData(form));
+
     run(async () => {
-      const { id } = await api("save", {
+      const { id, state } = await api("save", {
         ...body,
         flyer: await encodePhoto(flyer),
         keepImage: body.remove !== "on",
@@ -59,6 +57,10 @@ export function EventEditor({ event: e, wallet, user, now }) {
           capacity: Number(t.capacity),
         })),
       });
+      if (publish && state !== "published")
+        throw Error(
+          "Your event was saved as a draft. Open Manage events to publish it.",
+        );
       location.assign("/events/" + id + "/manage");
     });
   }
@@ -74,11 +76,14 @@ export function EventEditor({ event: e, wallet, user, now }) {
     </label>
   );
   return (
-    <form onSubmit={submit} className="ev-reader ug-stack">
+    <form
+      onSubmit={(evt) => evt.preventDefault()}
+      className="ev-reader ug-stack"
+    >
       <h1>{e ? "Edit event" : "Create an event"}</h1>
       <p>
-        Start with a draft or open ticket sales. Dates and times use East Africa
-        Time (UTC+3).
+        Save a private draft or publish to Events. Dates and times use East
+        Africa Time (UTC+3).
       </p>
       <section className="ug-card ug-stack">
         <h2>Event details</h2>
@@ -246,10 +251,12 @@ export function EventEditor({ event: e, wallet, user, now }) {
       </section>
       {types.some((t) => Number(t.price) > 0) && (
         <div className="ug-note">
-          {!wallet && (
-            <a href="/wallet" className="ug-link">
-              Connect a wallet before publishing →
-            </a>
+          {(mode === "disabled" || !wallet) && (
+            <p>
+              You can publish the event now. Paid tickets will open once Mobile
+              Money is available and your payout wallet is linked. Free tickets
+              remain available during the booking window.
+            </p>
           )}
           Paid tickets start at UGX 1,000. You receive 80% of sales. Payouts
           become eligible 24 hours after the event ends.
@@ -261,10 +268,19 @@ export function EventEditor({ event: e, wallet, user, now }) {
       </p>
       {error}
       <div className="ug-row">
-        <button className="ug-link" value="draft" type="submit" disabled={busy}>
+        <button
+          className="ug-link"
+          type="button"
+          onClick={(evt) => save(evt.currentTarget.form, false)}
+          disabled={busy}
+        >
           Save draft
         </button>
-        <Button type="submit" value="publish" disabled={busy}>
+        <Button
+          type="button"
+          onClick={(evt) => save(evt.currentTarget.form, true)}
+          disabled={busy}
+        >
           {busy ? "Saving…" : "Publish event"}
         </Button>
       </div>
@@ -388,12 +404,51 @@ export function Organizer(props) {
   return (
     <div className="ev-flow">
       <div className="ug-row">
-        <span className="ev-tag">{saleState(e, now)}</span>
+        <span className="ev-tag">
+          {e.state === "published" ? "Published · " : ""}
+          {saleState(e, now)}
+        </span>
         <a className="ug-link" href={path}>
           View event <ArrowRight size={16} />
         </a>
       </div>
       <h1>{e.title}</h1>
+      {e.state === "draft" && now < e.closes && (
+        <div className="ug-card ug-stack">
+          <p>This draft is private. Publish it to appear in Events.</p>
+          <button
+            type="button"
+            className="ak-cta"
+            disabled={busy}
+            onClick={() => submit("publish")}
+          >
+            Publish event
+          </button>
+        </div>
+      )}
+      {e.state === "published" && now < e.ends && (
+        <p role="status">
+          Your event is public.{" "}
+          <a className="ug-link" href={path}>
+            Open public page →
+          </a>
+        </p>
+      )}
+      {["draft", "published"].includes(e.state) &&
+        !e.paidReady &&
+        e.types.some((t) => t.price) &&
+        now < e.closes && (
+          <div className="ug-note">
+            Paid bookings are paused.{" "}
+            {props.mode === "disabled" ? (
+              "Mobile Money is unavailable."
+            ) : (
+              <a className="ug-link" href="/wallet">
+                Connect your payout wallet →
+              </a>
+            )}
+          </div>
+        )}
       <When event={e} />
       {e.state !== "draft" && e.state !== "cancelled" && (
         <Share title={e.title} path={path} origin={origin} />
@@ -455,7 +510,7 @@ export function Organizer(props) {
                 Edit event
               </a>
             )}
-            {e.state !== "cancelled" && now < e.closes && (
+            {["published", "paused"].includes(e.state) && now < e.closes && (
               <button
                 className="ug-link"
                 disabled={busy}
@@ -463,11 +518,7 @@ export function Organizer(props) {
                   submit(e.state === "published" ? "pause" : "publish")
                 }
               >
-                {e.state === "published"
-                  ? "Pause sales"
-                  : e.state === "draft"
-                    ? "Publish event"
-                    : "Resume sales"}
+                {e.state === "published" ? "Pause sales" : "Resume sales"}
               </button>
             )}
             {e.state !== "cancelled" && now < e.starts && (

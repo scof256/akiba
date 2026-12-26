@@ -1,9 +1,10 @@
+import VendorOverview from "./VendorOverview";
 import { Form, date } from "./Shared";
-import { ugx } from "../lib/market";
 import { money } from "../lib/price";
 const sum = (rows, key) => rows.reduce((s, x) => s + Number(x[key]), 0);
 export default function Business({
   view,
+  vendor,
   earnings,
   mode,
   user,
@@ -123,35 +124,19 @@ export default function Business({
     );
   }
   if (view === "dashboard" || view === "sales") {
-    const ranked = Object.entries(Object.groupBy(paid, (p) => p.product))
-      .map(([id, items]) => ({
-        id,
-        title: items[0].title,
-        revenue: sum(items, "amount"),
-        qty: sum(items, "qty"),
-      }))
-      .sort((a, b) => b.revenue - a.revenue);
     return (
       <>
-        <div className="bar">
-          <h1>{view === "dashboard" ? "Creator dashboard" : "Sales"}</h1>
-          <a className="btn" href="/products/new">
-            New product
-          </a>
-          <a href="/premium">Promote a product →</a>
-          <a href="/earn?view=vendor">UGX sales &amp; earnings →</a>
-          <a href="/earn?view=affiliate">Referral earnings →</a>
-        </div>
-        {view === "dashboard" && (
-          <div className="panel pad">
-            <a href="/wallet">
-              <strong>
-                Mobile Money earnings · {ugx(earnings)}{" "}
-                {mode === "local" || mode === "sandbox" ? "(test)" : ""}
-              </strong>{" "}
-              →
-            </a>
+        {view === "dashboard" ? (
+          <VendorOverview {...{ user, vendor, paid, now, earnings, mode }} />
+        ) : (
+          <div className="bar">
+            <h1>Sales</h1>
+            <a href="/earn?view=vendor">UGX sales &amp; earnings →</a>
+            <a href="/events/manage">Ticket sales →</a>
           </div>
+        )}
+        {view === "dashboard" && (
+          <h2 className="ak-activity">USD sales and audience</h2>
         )}
         <div className="ak-stats">
           {[
@@ -191,19 +176,10 @@ export default function Business({
                 {paid.length ? "✓" : "○"} Make your first sale
               </a>
             </div>
-            {ranked.length > 0 && <h2>Best selling</h2>}
-            {ranked.map((r) => (
-              <div key={r.id} className="row">
-                <a href={"/products/" + r.id + "/edit"}>{r.title}</a>
-                <span>
-                  {r.qty} sold · {money(r.revenue)}
-                </span>
-              </div>
-            ))}
           </>
         )}
-        <h2 className="ak-activity">Recent transactions</h2>
-        {!rows.length && <p>No sales yet.</p>}
+        <h2 className="ak-activity">Recent USD and free orders</h2>
+        {!rows.length && <p>No USD or free orders yet.</p>}
         {rows.map((r) => (
           <div className="row" key={r.id}>
             <span>
@@ -489,7 +465,7 @@ function Earnings({ now, paid }) {
   return (
     <section className="ak-chart-wrap panel pad">
       <div className="ak-chart-head">
-        <h2>Weekly earnings</h2>
+        <h2>Weekly earnings · USD</h2>
         <a href="/payouts">View payouts →</a>
       </div>
       <div className="ak-chart">

@@ -268,6 +268,9 @@ export default function Premium({
         {!offers.length ? (
           <div className="ug-card ug-stack">
             <h2>No packages available right now</h2>
+            <a className="ug-link" href="/support?topic=Premium">
+              Ask about Premium promotions →
+            </a>
             <p>Standard listings are free. Commission applies when you sell.</p>
             <a className="ak-cta" href="/create">
               Create a product
@@ -362,7 +365,10 @@ export default function Premium({
             ) : (
               <p role="status">
                 Premium billing is currently offline. Standard selling remains
-                available.
+                available.{" "}
+                <a href="/support?topic=Premium" className="ug-link">
+                  Ask about promotions →
+                </a>
               </p>
             )}
           </form>

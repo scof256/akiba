@@ -80,6 +80,14 @@ export default function EventPage(props) {
           ))}
           <a href="/events/new">+ Create event</a>
         </nav>
+        {user && ["manage", "organizer", "new", "edit"].includes(view) && (
+          <div className="ak-vendor-link">
+            <a className="ug-link" href="/dashboard">
+              ← Vendor dashboard
+            </a>
+            <small>Signed in as {user.email}</small>
+          </div>
+        )}
         <Screen {...props} />
       </main>
       <Footer />

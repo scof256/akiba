@@ -1,3 +1,4 @@
+import { supportAction } from "../../../lib/support";
 import { setReferrals } from "../../../lib/referrals";
 import { manageCard, savePackage, subscribe } from "../../../lib/promotions";
 import { manageCategory } from "../../../lib/category-admin";
@@ -110,6 +111,7 @@ export default async function handler(req, res) {
       );
     }
     const user = await member(req);
+    if (action === "support") return res.json(await supportAction(user, body));
     if (action === "referrals") return res.json(await setReferrals(user, body));
     if (action === "packages") return res.json(await savePackage(user, body));
     if (action === "categories")

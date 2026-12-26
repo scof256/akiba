@@ -10,12 +10,13 @@ export async function getServerSideProps(ctx) {
   return load(ctx);
 }
 const menu = [
+  ["Vendor dashboard", "/dashboard"],
+  ["My products", "/products"],
+  ["My events", "/events/manage"],
+  ["Premium promotions", "/premium"],
+  ["Vendor support", "/support"],
   ["UGX wallet", "/wallet"],
   ["New product", "/products/new"],
-  ["Dashboard", "/dashboard"],
-  ["Events", "/events/manage"],
-  ["Products", "/products"],
-  ["Promote a product", "/premium"],
   ["Customers", "/customers"],
   ["Sales", "/dashboard/sales"],
   ["Payouts", "/payouts"],
@@ -100,7 +101,7 @@ export default function Store(props) {
         {seller && (
           <details className="ak-mobile-tools">
             <summary>
-              <Menu size={18} /> Creator tools <ChevronDown size={18} />
+              <Menu size={18} /> Vendor tools <ChevronDown size={18} />
             </summary>
             <nav>
               {menu.map(([title, href]) => (
@@ -113,7 +114,7 @@ export default function Store(props) {
         )}
         {seller && (
           <aside className="sidebar">
-            <a href="/dashboard">Creator tools</a>
+            <a href="/dashboard">Vendor tools</a>
             {menu.map(([title, href]) => (
               <a
                 key={href}
@@ -134,6 +135,12 @@ export default function Store(props) {
                     {label}
                   </a>
                 ))}
+              </div>
+            )}
+            {seller && view !== "dashboard" && (
+              <div className="ak-vendor-link">
+                <a href="/dashboard">← Vendor dashboard</a>
+                <small>{user.email}</small>
               </div>
             )}
             <Component {...props} />

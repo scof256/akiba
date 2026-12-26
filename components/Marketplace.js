@@ -84,7 +84,7 @@ export function Header({ user, view, reviewer }) {
   const create = user
     ? "/create"
     : view === "sell"
-      ? "/login?next=/create"
+      ? "/login?next=/dashboard"
       : "/sell";
   const nav = links.map(([href, name, Icon, views]) => (
     <a
@@ -128,14 +128,21 @@ export function Header({ user, view, reviewer }) {
                 <div className="ak-menu">
                   {user ? (
                     <>
+                      <small className="ak-identity">
+                        Signed in as {user.email}
+                      </small>
+                      <a href="/dashboard">Vendor dashboard</a>
+                      <a href="/products">My products</a>
+                      <a href="/events/manage">My events</a>
                       {reviewer && (
                         <>
                           <a href="/admin/categories">Manage categories</a>
                           <a href="/admin/packages">Manage packages</a>
+                          <a href="/support?queue=1">Support inbox</a>
                         </>
                       )}
-                      <a href="/dashboard">Creator dashboard</a>
-                      <a href="/premium">Promote a product</a>
+                      <a href="/premium">Premium promotions</a>
+                      <a href="/support">Vendor support</a>
                       <a href="/wallet">Mobile Money wallet</a>
                       <a href="/profile">My profile</a>
                       <a href="/settings">Settings</a>
@@ -145,14 +152,16 @@ export function Header({ user, view, reviewer }) {
                     <>
                       <a
                         href={
-                          view === "sell" ? "/login?next=/create" : "/login"
+                          view === "sell" ? "/login?next=/dashboard" : "/login"
                         }
                       >
                         Sign in
                       </a>
                       <a
                         href={
-                          view === "sell" ? "/signup?next=/create" : "/signup"
+                          view === "sell"
+                            ? "/signup?next=/dashboard"
+                            : "/signup"
                         }
                       >
                         Create account
@@ -161,16 +170,27 @@ export function Header({ user, view, reviewer }) {
                   )}
                   <a href="/earn">Earn with referrals</a>
                   <a href="/events/tickets">My tickets</a>
-                  <a href="/events/manage">Manage events</a>
+                  {!user && <a href="/events/manage">Manage events</a>}
                   <a href="/saved">Saved products</a>
                   <a href="/library">USD orders</a>
                   <a href="/help">Help center</a>
                 </div>
               )}
             </div>
-            <a className="ak-cta" href={create}>
-              <Plus size={19} />
-              {user ? "Create" : "Start selling"}
+            <a
+              className="ak-cta"
+              href={user && view !== "dashboard" ? "/dashboard" : create}
+            >
+              {user && view !== "dashboard" ? (
+                <LayoutGrid size={18} />
+              ) : (
+                <Plus size={19} />
+              )}
+              {user
+                ? view === "dashboard"
+                  ? "Create"
+                  : "Dashboard"
+                : "Start selling"}
             </a>
           </div>
         </div>

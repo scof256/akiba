@@ -470,25 +470,40 @@ test("Public pages, seller, private delivery and buyer", async (t) => {
     },
   );
   await t.test(
-    "Start selling resumes at Create and opens the product editor",
+    "Start selling opens the signed-in vendor dashboard",
     async () => {
       const home = await get("/");
       assert.match(home, /href="\/sell"/);
       const sell = await get("/sell");
       assert.match(
         sell,
-        /href="\/signup\?next=\/create">Create a free account/,
+        /href="\/signup\?next=\/dashboard">Create a vendor account/,
       );
-      assert.match(sell, /href="\/login\?next=\/create">Sign in/);
-      const signup = await begin("signup", { ...account(), next: "/create" });
-      assert.equal((await signup()).headers.get("location"), "/create");
-      const callback = await begin("login", { ...account(), next: "/create" });
+      assert.match(sell, /href="\/login\?next=\/dashboard">Sign in/);
+      const signup = await begin("signup", {
+        ...account(),
+        next: "/dashboard",
+      });
+      assert.equal((await signup()).headers.get("location"), "/dashboard");
+      const callback = await begin("login", {
+        ...account(),
+        next: "/dashboard",
+      });
       const response = await callback();
-      assert.equal(response.headers.get("location"), "/create");
+      assert.equal(response.headers.get("location"), "/dashboard");
       const cookie = response.headers
         .getSetCookie()
         .find((c) => c.startsWith("session="))
         .split(";")[0];
+      const dashboard = await get("/dashboard", cookie);
+      for (const label of [
+        "Vendor dashboard",
+        "My products",
+        "My events",
+        "Premium promotions",
+        "Vendor support",
+      ])
+        assert.ok(dashboard.includes(label), label);
       for (const path of ["/create", "/products/new"]) {
         const edit = await get(path, cookie);
         assert.match(edit, /Listing assistant/);
@@ -530,6 +545,8 @@ test("Public pages, seller, private delivery and buyer", async (t) => {
         "/library/purchase/" + randomUUID(),
         "/products/" + randomUUID() + "/edit",
         "/settings/team",
+        "/dashboard",
+        "/support",
         "/dashboard/sales",
         "/create",
         "/wallet",
@@ -559,12 +576,18 @@ test("Public pages, seller, private delivery and buyer", async (t) => {
   );
   const loggedOut = (cookie) =>
     fetch(base + "/dashboard", { headers: { cookie }, redirect: "manual" });
-  assert.equal((await loggedOut(first)).headers.get("location"), "/login");
+  assert.equal(
+    (await loggedOut(first)).headers.get("location"),
+    "/login?next=%2Fdashboard",
+  );
   const owner = await signIn("login", seller);
   await t.test("Other device sessions can be revoked", async () => {
     const other = await signIn("login", seller);
     await post("revoke", {}, owner);
-    assert.equal((await loggedOut(other)).headers.get("location"), "/login");
+    assert.equal(
+      (await loggedOut(other)).headers.get("location"),
+      "/login?next=%2Fdashboard",
+    );
     await get("/dashboard", owner);
   });
   const buyer = await signIn("signup", account());
@@ -882,7 +905,7 @@ test("Public pages, seller, private delivery and buyer", async (t) => {
       );
       assert.equal(
         (await loggedOut(migration)).headers.get("location"),
-        "/login",
+        "/login?next=%2Fdashboard",
       );
       const conflict = await begin("login", legacy);
       assert.equal((await conflict()).status, 409);
@@ -1458,6 +1481,9 @@ test("Public pages, seller, private delivery and buyer", async (t) => {
       assert.equal(delivered.getAuthor(), "AKIBA");
       assert.equal((await getProps("/vault", guest)).rows[0].status, "paid");
       const wallet = await getProps("/wallet", owner);
+      const overview = (await getProps("/dashboard", owner)).vendor;
+      assert.equal(overview.ugxSales, 15000);
+      assert.equal(overview.products.find((p) => p.id === scholar.id).sales, 1);
       assert.equal(wallet.transfers.length, 1);
       assert.equal(wallet.transfers[0].amount, 12000);
       assert.equal(wallet.transfers[0].status, "held");
@@ -2209,4 +2235,207 @@ test("Phone PDF and cover can be published with checkout paused", async (t) => {
   const downloaded = await fetch(download, { headers: { cookie: other } });
   assert.equal(downloaded.status, 200);
   assert.ok(bytes.equals(Buffer.from(await downloaded.arrayBuffer())));
+});
+
+test("Vendor event publication and private support during payment downtime", async (t) => {
+  const { base, get, signIn, account, post } = await storefront(t, false);
+  const seller = await signIn("signup", account()),
+    other = await signIn("login", account()),
+    admin = await signIn("login", { email: "review@example.org" });
+  const props = async (path, cookie) =>
+    JSON.parse(
+      (await get(path, cookie)).match(
+        /<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s,
+      )[1],
+    ).props.pageProps;
+  const send = async (path, body, cookie, expected = 200) => {
+    const res = await fetch(base + "/api/" + path, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const json = await res.json();
+    assert.equal(res.status, expected, path + " " + JSON.stringify(json));
+    return json;
+  };
+  const time = (h) =>
+    new Date(Date.now() + (h + 3) * 3600000).toISOString().slice(0, 16);
+  const event = {
+    title: "Community forum",
+    starts: time(24),
+    ends: time(27),
+    venue: "Kampala",
+    organizer: "Makers",
+    contact: "test@example.org",
+    description: "Discussion",
+    capacity: 20,
+    types: [{ name: "General", capacity: 20, price: 12500 }],
+    publish: true,
+  };
+  await t.test(
+    "Anonymous users cannot publish, see vendor pages or submit tickets",
+    async () => {
+      for (const path of [
+        "/dashboard",
+        "/events/new",
+        "/events/manage",
+        "/products",
+        "/support",
+        "/premium",
+        "/create",
+      ]) {
+        const r = await fetch(base + path, { redirect: "manual" });
+        assert.equal(
+          new URL(r.headers.get("location"), base).pathname,
+          "/login",
+          path,
+        );
+      }
+      await send("events/save", event, "", 401);
+      await send("v1/publish", {}, "", 401);
+      await send("v1/support", {}, "", 401);
+      const res = await fetch(base + "/api/save", {
+        method: "POST",
+        redirect: "manual",
+        body: new URLSearchParams({
+          title: "Guest listing",
+          body: "sample",
+          published: "on",
+          price: "0",
+        }),
+      });
+      assert.equal(res.headers.get("location"), "/login");
+      assert.doesNotMatch(await get("/discover"), /Guest listing/);
+    },
+  );
+  await t.test(
+    "A paid draft can be published, paused and resumed without collecting payments",
+    async () => {
+      const draft = await send(
+        "events/save",
+        { ...event, publish: false },
+        seller,
+      );
+      assert.equal(draft.state, "draft");
+      const path = "/events/" + draft.id;
+      assert.doesNotMatch(await get("/events"), /Community forum/);
+      assert.match(await get("/dashboard", seller), /Review and publish/);
+      assert.doesNotMatch(await get("/dashboard", other), /Community forum/);
+      assert.match(await get(path + "/manage", seller), /Publish event/);
+      await send(
+        "events/manage",
+        { id: draft.id, action: "publish" },
+        other,
+        404,
+      );
+      await send("events/manage", { id: draft.id, action: "publish" }, seller);
+      assert.match(await get("/events?filter=week&q=forum"), /Community forum/);
+      const page = await get(path);
+      assert.match(page, /paid tickets paused/);
+      assert.doesNotMatch(page, /Sign in to book/);
+      const paid = (await props(path)).event.types[0];
+      await send(
+        "events/reserve",
+        {
+          key: randomUUID(),
+          event: draft.id,
+          type: paid.id,
+          amount: 12500,
+          names: ["A"],
+        },
+        other,
+        503,
+      );
+      assert.equal((await props(path + "/manage", seller)).stats.sold, 0);
+      await send("events/manage", { id: draft.id, action: "pause" }, seller);
+      assert.doesNotMatch(await get("/events"), /Community forum/);
+      await send("events/manage", { id: draft.id, action: "publish" }, seller);
+      assert.match(await get(path + "/manage", seller), /Your event is public/);
+    },
+  );
+  await t.test(
+    "Direct publishing keeps free tickets bookable on a mixed event",
+    async () => {
+      const { id, state } = await send(
+        "events/save",
+        {
+          ...event,
+          title: "Open day",
+          types: [...event.types, { name: "Community", price: 0, capacity: 4 }],
+        },
+        seller,
+      );
+      assert.equal(state, "published");
+      const path = "/events/" + id;
+      assert.match(await get("/events?filter=free"), /Open day/);
+      assert.match(await get(path, other), /Reserve free tickets/);
+      const free = (await props(path)).event.types.find((t) => !t.price);
+      await send(
+        "events/reserve",
+        {
+          key: randomUUID(),
+          event: id,
+          type: free.id,
+          amount: 0,
+          names: ["One guest"],
+        },
+        other,
+      );
+      const vendor = (await props("/dashboard", seller)).vendor;
+      assert.equal(Number(vendor.events.find((e) => e.id === id).tickets), 1);
+      assert.equal((await props("/dashboard", other)).vendor.events.length, 0);
+      await post(
+        "save",
+        {
+          price: "0",
+          currency: "UGX",
+          title: "My private work",
+          body: "first draft",
+        },
+        seller,
+      );
+      assert.match(await get("/dashboard", seller), /My private work/);
+      assert.doesNotMatch(await get("/dashboard", other), /My private work/);
+    },
+  );
+  await t.test(
+    "Only the requester and authorized reviewers see private support messages",
+    async () => {
+      const data = {
+        action: "create",
+        topic: "Premium",
+        subject: "Promotion request",
+        message: "Private vendor question",
+      };
+      await send("v1/support", { ...data, message: " " }, seller, 400);
+      const { id } = await send("v1/support", data, seller);
+      assert.match(await get("/support", seller), /Private vendor question/);
+      assert.doesNotMatch(
+        await get("/support", other),
+        /Private vendor question/,
+      );
+      assert.equal(
+        (await fetch(base + "/support?queue=1", { headers: { cookie: other } }))
+          .status,
+        404,
+      );
+      assert.match(
+        await get("/support?queue=1", admin),
+        /Private vendor question/,
+      );
+      const reply = { action: "reply", id, reply: "Private support answer" };
+      await send("v1/support", reply, other, 403);
+      await send("v1/support", reply, admin);
+      await send("v1/support", reply, admin, 409);
+      assert.match(await get("/support", seller), /Private support answer/);
+      assert.doesNotMatch(
+        await get("/support", other),
+        /Private support answer/,
+      );
+      assert.doesNotMatch(
+        await get("/support?queue=1", admin),
+        /Private vendor question/,
+      );
+    },
+  );
 });

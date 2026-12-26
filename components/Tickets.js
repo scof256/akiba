@@ -18,6 +18,8 @@ export function EventList(props) {
     if (now >= e.closes) return "Sales closed";
     if (!e.remaining) return "Sold out";
     if (now < e.opens) return "Opens " + eventTime(e.opens, "day");
+    if (!e.paidReady && e.paidOnly) return price(e.price) + " · Sales paused";
+    if (!e.paidReady && e.mixed) return "Free tickets available";
     if (e.price) return "From " + price(e.price);
     return e.mixed ? "Free & paid tickets" : "Free admission";
   }
@@ -112,7 +114,9 @@ export function EventDetail({
   mode,
 }) {
   const [selected, select] = useState(
-    () => e.types.find((t) => t.remaining)?.id || e.types[0].id,
+    () =>
+      e.types.find((t) => t.remaining && (!t.price || e.paidReady))?.id ||
+      e.types[0].id,
   );
   const [qty, setQty] = useState(1),
     [time, setTime] = useState(now);
@@ -127,6 +131,7 @@ export function EventDetail({
   }, []);
   function submit(event) {
     event.preventDefault();
+    if (total && !e.paidReady) return;
     const data = new FormData(event.currentTarget);
     run(async () => {
       key.current ||= crypto.randomUUID();
@@ -187,6 +192,13 @@ export function EventDetail({
             )}
           </div>
         )}
+        {!e.paidReady &&
+          e.types.some((t) => t.price) &&
+          state === "on sale" && (
+            <small>
+              Paid tickets are paused. Free tickets are still available.
+            </small>
+          )}
         <fieldset disabled={busy || !!pending}>
           <legend>Choose a ticket</legend>
           {e.types.map((t) => (
@@ -194,7 +206,7 @@ export function EventDetail({
               <input
                 type="radio"
                 name="type"
-                disabled={!t.remaining}
+                disabled={!t.remaining || (!!t.price && !e.paidReady)}
                 checked={t.id === selected}
                 onChange={() => {
                   select(t.id);
@@ -205,7 +217,11 @@ export function EventDetail({
               <span>
                 {t.name}
                 <small>
-                  {t.remaining ? t.remaining + " left" : "Sold out"}
+                  {!t.remaining
+                    ? "Sold out"
+                    : t.price && !e.paidReady
+                      ? "Sales paused"
+                      : t.remaining + " left"}
                 </small>
               </span>
               <strong>{price(t.price)}</strong>
@@ -286,7 +302,7 @@ export function EventDetail({
               {error}
               <Button
                 type="submit"
-                disabled={busy || (mode === "disabled" && total > 0)}
+                disabled={busy || (!e.paidReady && total > 0)}
               >
                 {busy
                   ? "Reserving…"

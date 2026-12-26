@@ -304,7 +304,7 @@ function Earnings({ mode, wallet, transfers, products, origin }) {
           Publish a product <ArrowRight size={16} />
         </a>
         <a href="/dashboard" className="ug-link">
-          Creator dashboard
+          Vendor dashboard
         </a>
       </div>
       <div className="ug-row">

@@ -21,6 +21,7 @@ import { paymentMode, requireValue as check } from "../../../lib/ak-config";
 import {
   walletAction,
   createOrder,
+  withCheckout,
   refreshOrder,
   reconcile,
 } from "../../../lib/momo";
@@ -229,8 +230,14 @@ export default async function handler(req, res) {
     const browser = device(req, res);
     if (action === "premium") {
       check(user, "Sign in to manage promotions.", 401);
-      if (body.action === "subscribe")
-        return res.json(await subscribe(user, body, browser));
+      if (body.action === "subscribe") {
+        const result = await subscribe(user, body, browser);
+        return res.json(
+          body.provider === "momo"
+            ? await withCheckout(result, user, browser, body.amount)
+            : result,
+        );
+      }
       const [row] = await query(
         "SELECT * FROM ak_promotions WHERE id=$1 AND owner=$2",
         String(body.id),
@@ -266,10 +273,31 @@ export default async function handler(req, res) {
       );
       return res.json(result);
     }
+    if (action === "resume-checkout") {
+      await checkMode();
+      check(
+        typeof body.id === "string" &&
+          Number.isSafeInteger(body.amount) &&
+          body.amount > 0,
+        "Invalid order.",
+      );
+      return res.json(
+        await withCheckout({ id: body.id }, user, browser, body.amount),
+      );
+    }
     if (action === "checkout") {
       await checkMode();
       const order = await createOrder({ user, browser, body });
-      return res.status(202).json({ id: order.id, mode: paymentMode() });
+      return res
+        .status(202)
+        .json(
+          await withCheckout(
+            { id: order.id, mode: paymentMode() },
+            user,
+            browser,
+            body.amount,
+          ),
+        );
     }
     if (["file", "status", "simulate", "dispute"].includes(action)) {
       const row = await getOrder(user, browser, id);

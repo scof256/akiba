@@ -114,7 +114,7 @@ export function Share({ title, path, origin }) {
     </div>
   );
 }
-export function Phone({ fixed }) {
+export function Phone({ fixed, hosted = false }) {
   return (
     <div className="ug-fields">
       <label>
@@ -128,20 +128,26 @@ export function Phone({ fixed }) {
           readOnly={!!fixed}
         />
       </label>
-      <label>
-        Network
-        <select name="network" defaultValue={fixed || "mtn"} disabled={!!fixed}>
-          {Object.entries(networks).map(([value, name]) => (
-            <option value={value} key={value}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
+      {!hosted && (
+        <label>
+          Network
+          <select
+            name="network"
+            defaultValue={fixed || "mtn"}
+            disabled={!!fixed}
+          >
+            {Object.entries(networks).map(([value, name]) => (
+              <option value={value} key={value}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
     </div>
   );
 }
-export function Connect({ mode, onLinked, affiliate = false }) {
+export function Connect({ mode, hosted, onLinked, affiliate = false }) {
   const [sent, setSent] = useState(null),
     { run, error, busy } = useAction();
   function submit(e) {
@@ -169,7 +175,9 @@ export function Connect({ mode, onLinked, affiliate = false }) {
       <p>
         {affiliate
           ? "Link your own Mobile Money number to get your referral links and receive commissions."
-          : "Receive 80% of each UGX sale on your phone. The first three sales have a 24-hour hold until your creator identity is verified."}
+          : hosted
+            ? "Link your payout number by SMS to accept KaCyberPay payments. Your 80% share appears here for manual payout."
+            : "Receive 80% of each UGX sale on your phone. The first three sales have a 24-hour hold until your creator identity is verified."}
       </p>
       <Mode mode={mode} />
       <Phone fixed={sent?.network} />
@@ -315,6 +323,7 @@ function Earnings({ mode, wallet, transfers, products, origin, user }) {
           </div>
           <small>
             {t.role} · {t.stage} · {t.status}
+            {t.channel === "kacyber" && " · KaCyberPay · Manual payout"}
             {t.status === "held"
               ? " until " + date(t.due)
               : " · " + date(t.updated)}{" "}
@@ -502,9 +511,35 @@ export function Preview({ item, mobile }) {
     </div>
   );
 }
-function Pending({ id, mode }) {
+export function ResumeCheckout({ id, amount }) {
+  const { run, error, busy } = useAction();
+  return (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        className="ug-link"
+        onClick={() =>
+          run(async () => {
+            const result = await api("resume-checkout", { id, amount });
+            if (result.url) location.assign(result.url);
+            else location.reload();
+          })
+        }
+      >
+        {busy ? "Checking payment…" : "Resume KaCyberPay checkout"}
+      </button>
+      {error}
+    </>
+  );
+}
+function Pending({ id, mode, network, amount }) {
+  const hosted = network === "kacyber";
+  const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState(
-    "Approve the request on your handset. Never enter your Mobile Money PIN on AKIBA.",
+    hosted
+      ? "Waiting for KaCyberPay to confirm your payment."
+      : "Approve the request on your handset. Never enter your Mobile Money PIN on AKIBA.",
   );
   const { run, error, busy } = useAction();
   useEffect(() => {
@@ -520,6 +555,7 @@ function Pending({ id, mode }) {
           return;
         }
         if (result.status === "failed") {
+          setFailed(true);
           setMessage("Payment failed. Return to the product to try again.");
           return;
         }
@@ -543,6 +579,7 @@ function Pending({ id, mode }) {
   return (
     <div className="ug-stack ug-note">
       <span role="status">{message}</span>
+      {hosted && !failed && <ResumeCheckout id={id} amount={amount} />}
       {mode === "local" && (
         <div className="ug-row">
           {[true, false].map((approve) => (
@@ -569,7 +606,16 @@ function Pending({ id, mode }) {
     </div>
   );
 }
-function Pay({ product, tier, amount, deposit, mode, referrer, parent }) {
+function Pay({
+  product,
+  tier,
+  amount,
+  deposit,
+  mode,
+  referrer,
+  parent,
+  hosted,
+}) {
   const [pending, start] = useState(null),
     key = useRef(null);
   const { run, error, busy } = useAction();
@@ -579,18 +625,18 @@ function Pay({ product, tier, amount, deposit, mode, referrer, parent }) {
     const data = Object.fromEntries(new FormData(e.currentTarget));
     run(async () => {
       key.current ||= crypto.randomUUID();
-      start(
-        await api("checkout", {
-          ...data,
-          product,
-          tier,
-          amount,
-          deposit,
-          parent,
-          ref: referrer,
-          requestKey: key.current,
-        }),
-      );
+      const result = await api("checkout", {
+        ...data,
+        product,
+        tier,
+        amount,
+        deposit,
+        parent,
+        ref: referrer,
+        requestKey: key.current,
+      });
+      if (result.url) return location.assign(result.url);
+      start({ ...result, amount, network: hosted ? "kacyber" : data.network });
     });
   }
   return (
@@ -602,15 +648,21 @@ function Pay({ product, tier, amount, deposit, mode, referrer, parent }) {
           <input name="name" required maxLength={80} autoComplete="name" />
         </label>
       )}
-      <Phone />
+      <Phone hosted={hosted} />
       <small>
-        {parent
-          ? "Use the same phone and network as your deposit."
-          : "Approve on your phone. Your purchase will appear in this browser’s vault."}
+        {hosted
+          ? parent
+            ? "Use the phone number from your deposit. Complete your balance on KaCyberPay."
+            : "Choose Mobile Money, card or wallet on KaCyberPay. Your purchase will appear in your vault."
+          : parent
+            ? "Use the same phone and network as your deposit."
+            : "Approve on your phone. Your purchase will appear in this browser’s vault."}
       </small>
       {error}
       <Button type="submit" disabled={busy || mode === "disabled"}>
-        {busy ? "Requesting payment…" : "Pay " + ugx(amount) + " with MoMo"}
+        {busy
+          ? "Requesting payment…"
+          : "Pay " + ugx(amount) + (hosted ? " with KaCyberPay" : " with MoMo")}
       </Button>
     </form>
   );
@@ -645,7 +697,7 @@ export function MobileBuy({
         </p>
         {user?.id === item.owner && (
           <a href="/wallet" className="ak-cta">
-            {!item.handle && mode !== "disabled"
+            {!item.handle && (mobile.hosted || mode !== "disabled")
               ? "Link wallet to accept payments"
               : "Manage listing"}
           </a>
@@ -666,7 +718,9 @@ export function MobileBuy({
             <legend>
               {mobile.tiers.length > 1
                 ? "Choose a package"
-                : "Pay with Mobile Money"}
+                : mobile.hosted
+                  ? "Pay with KaCyberPay"
+                  : "Pay with Mobile Money"}
             </legend>
             {mobile.tiers.map((t, i) => (
               <label key={t.tier} className="ak-option">
@@ -701,6 +755,7 @@ export function MobileBuy({
           )}
           <Pay
             key={tier + partial}
+            hosted={mobile.hosted}
             {...{ tier, mode, referrer }}
             amount={partial ? depositFor(amount) : amount}
             deposit={partial}
@@ -729,7 +784,7 @@ export function MobileBuy({
     </div>
   );
 }
-function Purchase({ order: o }) {
+function Purchase({ order: o, hosted }) {
   const [page, setPage] = useState(1);
   const url = "/api/v1/file?id=" + o.id,
     deposit = o.stage === "deposit";
@@ -803,6 +858,7 @@ function Purchase({ order: o }) {
                   </summary>
                   <Pay
                     parent={o.id}
+                    hosted={hosted}
                     mode={o.mode}
                     amount={o.total - o.amount}
                   />
@@ -827,7 +883,7 @@ export default function Uganda(props) {
       {view === "vault" ? (
         <>
           <p>
-            Your Mobile Money orders and licenses.{" "}
+            Your UGX orders and licenses.{" "}
             {!user &&
               "Guest purchases are linked to this browser for 30 days. Save your downloads before clearing cookies."}
           </p>
@@ -835,19 +891,24 @@ export default function Uganda(props) {
             Open offline vault
           </a>
           {rows.length ? (
-            rows.map((o) => <Purchase key={o.id} order={o} />)
+            rows.map((o) => (
+              <Purchase key={o.id} order={o} hosted={props.hosted} />
+            ))
           ) : (
             <EmptyCollection title="Your vault is empty" art="wallet" />
           )}
         </>
       ) : !wallet ? (
         <>
-          {props.products.length > 0 && <Listings {...props} />}
+          {!props.hosted && props.products.length > 0 && (
+            <Listings {...props} />
+          )}
           {props.mode === "disabled" ? (
             <Mode mode={props.mode} />
           ) : (
             <Connect {...props} />
           )}
+          {props.hosted && props.products.length > 0 && <Listings {...props} />}
         </>
       ) : (
         <Earnings {...props} />
@@ -916,7 +977,7 @@ function Decide({ subject, actions }) {
 function Review({ cases, wallets, refunds }) {
   return (
     <section className="ug-page ug-stack">
-      <h2>Failed ticket refunds</h2>
+      <h2>Ticket refunds for review</h2>
       {!refunds.length && <p>No refunds need review.</p>}
       {refunds.map((r) => (
         <article key={r.refund_id} className="ug-stack ug-card">
@@ -926,16 +987,25 @@ function Review({ cases, wallets, refunds }) {
           <span>
             {r.mode} · Booking {r.id}
           </span>
-          <small>Failed refund {r.refund_id}</small>
-          <p>
-            Confirm with the provider that the previous refund failed and no
-            manual refund was sent. A retry queues a new request for the full
-            amount.
-          </p>
-          <Decide
-            subject={r.refund_id}
-            actions={[["retryRefund", "Queue refund retry"]]}
-          />
+          {r.network === "kacyber" ? (
+            <p>
+              Review this payment in KaCyberPay using the booking ID. Check for
+              a prior refund before issuing one manually.
+            </p>
+          ) : (
+            <>
+              <small>Failed refund {r.refund_id}</small>
+              <p>
+                Confirm with the provider that the previous refund failed and no
+                manual refund was sent. A retry queues a new request for the
+                full amount.
+              </p>
+              <Decide
+                subject={r.refund_id}
+                actions={[["retryRefund", "Queue refund retry"]]}
+              />
+            </>
+          )}
         </article>
       ))}
       <h2>Open disputes</h2>

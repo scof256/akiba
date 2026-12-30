@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { databaseUrl, postgresOptions } from "../lib/database-config.mjs";
 import { createClient as browser } from "../utils/supabase/client.mjs";
 import { createClient as server } from "../utils/supabase/server.mjs";
-import { paymentMode } from "../lib/ak-config.js";
+import { hostedCheckout, paymentMode } from "../lib/ak-config.js";
 
 test("Only private database settings select PostgreSQL", () => {
   const env = { NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co" };
@@ -26,6 +26,31 @@ test("A Marketplace database disables the local payment simulator", () => {
     process.env = { AKIBA_SIMULATOR: "1" };
     assert.equal(paymentMode(), "local");
     process.env.POSTGRES_URL = "postgres://localhost/db";
+    assert.equal(paymentMode(), "disabled");
+  } finally {
+    process.env = saved;
+  }
+});
+
+test("KaCyberPay takes priority and incomplete or mixed environments fail closed", () => {
+  const saved = process.env;
+  try {
+    process.env = { PAWAPAY_TOKEN: "fixture", KACYBER_APP_ID: "app" };
+    assert.equal(paymentMode(), "disabled");
+    Object.assign(process.env, {
+      KACYBER_API_KEY: "kcy_test_fixture",
+      KACYBER_CALLBACK_SECRET: "fixture",
+    });
+    assert.equal(paymentMode(), "sandbox");
+    assert.equal(hostedCheckout(), true);
+    process.env.VERCEL_ENV = "production";
+    assert.equal(paymentMode(), "disabled");
+    process.env.APP_URL = "https://akiba.example.org";
+    process.env.KACYBER_ENV = "live";
+    assert.equal(paymentMode(), "disabled");
+    process.env.KACYBER_API_KEY = "kcy_live_fixture";
+    assert.equal(paymentMode(), "live");
+    process.env.APP_URL = "http://localhost:3000";
     assert.equal(paymentMode(), "disabled");
   } finally {
     process.env = saved;

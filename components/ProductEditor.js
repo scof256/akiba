@@ -214,6 +214,7 @@ export default function ProductEditor({
   product: p,
   user,
   mode,
+  hosted,
   stores,
   origin,
   wallet,
@@ -511,9 +512,13 @@ export default function ProductEditor({
                       ? mobile
                         ? "You can publish your listing now. Mobile Money checkout is paused."
                         : "Enter 0 for free access or at least UGX 1,000 for a paid listing."
-                      : p.slug
-                        ? "Mobile Money · Minimum UGX 1,000."
-                        : "Mobile Money · Minimum UGX 1,000. Enter 0 for free access."
+                      : hosted
+                        ? p.slug
+                          ? "KaCyberPay · Minimum UGX 1,000."
+                          : "KaCyberPay · Minimum UGX 1,000. Enter 0 for free access."
+                        : p.slug
+                          ? "Mobile Money · Minimum UGX 1,000."
+                          : "Mobile Money · Minimum UGX 1,000. Enter 0 for free access."
                     : "Stripe · Enter dollars and cents or 0 for free access."}
               </small>
             )}
@@ -680,7 +685,11 @@ export default function ProductEditor({
       </Form>
       {!lms && user.canSell && mobile && !paused && !unavailable && !linked && (
         <div id="payout-wallet">
-          <Connect mode={mode} onLinked={() => setLinked(true)} />
+          <Connect
+            mode={mode}
+            hosted={hosted}
+            onLinked={() => setLinked(true)}
+          />
         </div>
       )}
     </>

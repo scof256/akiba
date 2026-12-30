@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import Workspace from "../components/Workspace";
-import { Phone, Mode, useAction } from "../components/Uganda";
+import { Phone, ResumeCheckout, Mode, useAction } from "../components/Uganda";
 import ShareHead from "../components/ShareHead";
 import { member, query } from "../lib/db";
 import {
@@ -111,7 +111,9 @@ function Current({ row, mode, now }) {
           <p>
             {card
               ? "Waiting for Stripe to confirm payment."
-              : "Approve the Mobile Money request on your phone. Never share your PIN."}
+              : row.network === "kacyber"
+                ? "Waiting for KaCyberPay to confirm your payment."
+                : "Approve the Mobile Money request on your phone. Never share your PIN."}
           </p>
           <div className="ug-row">
             {card ? (
@@ -131,6 +133,8 @@ function Current({ row, mode, now }) {
                   Cancel checkout
                 </button>
               </>
+            ) : row.network === "kacyber" ? (
+              <ResumeCheckout id={row.id} amount={row.amount} />
             ) : mode === "local" ? (
               [true, false].map((x) => (
                 <button
@@ -325,7 +329,10 @@ export default function Premium({
                     onChange={(e) => setProvider(e.target.value)}
                   >
                     {available.momo && (
-                      <option value="momo">Mobile Money · Pay once</option>
+                      <option value="momo">
+                        {available.hosted ? "KaCyberPay" : "Mobile Money"} · Pay
+                        once
+                      </option>
                     )}
                     {available.stripe && (
                       <option value="stripe">Card · Automatic renewal</option>
@@ -335,7 +342,7 @@ export default function Premium({
                 {!card && (
                   <>
                     <Mode mode={mode} />
-                    <Phone />
+                    <Phone hosted={available.hosted} />
                   </>
                 )}
                 {card ? (
@@ -361,7 +368,9 @@ export default function Premium({
                     ? "Please wait…"
                     : card
                       ? "Continue to Stripe"
-                      : "Pay " + ugx(offer.amount)}
+                      : "Pay " +
+                        ugx(offer.amount) +
+                        (available.hosted ? " with KaCyberPay" : "")}
                 </button>
               </>
             ) : (

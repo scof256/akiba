@@ -5,6 +5,7 @@ import {
   vendor,
 } from "./tests/registration.mjs";
 import { productFile } from "./lib/product-file.mjs";
+import { kacyberTest } from "./tests/kacyber.mjs";
 import { scholarTests } from "./tests/scholar.mjs";
 import { eventTests, gatewayEventTests } from "./tests/events.mjs";
 import Stripe from "stripe";
@@ -156,7 +157,13 @@ test("Vercel sign-in reports only invalid settings and never outputs values", as
     assert.ok(!(body + logs).includes(secret));
 });
 
-async function storefront(t, simulator = true) {
+const noKaCyber = {
+  KACYBER_APP_ID: "",
+  KACYBER_API_KEY: "",
+  KACYBER_CALLBACK_SECRET: "",
+  KACYBER_ENV: "",
+};
+async function storefront(t, simulator = true, hosted = false) {
   const dir = mkdtempSync(join(tmpdir(), "akiba-"));
   const port = 3500 + Math.floor(Math.random() * 10000);
   const base = "http://127.0.0.1:" + port;
@@ -177,6 +184,7 @@ async function storefront(t, simulator = true) {
       "./tests/workos-fixture.cjs",
       "--import",
       "./tests/premium-fixture.mjs",
+      ...(hosted ? ["--require", "./tests/kacyber-fixture.cjs"] : []),
       "node_modules/next/dist/bin/next",
       "start",
       "-H",
@@ -203,6 +211,18 @@ async function storefront(t, simulator = true) {
         DEMO_CHECKOUT: "1",
         AKIBA_SIMULATOR: simulator ? "1" : "0",
         PAWAPAY_TOKEN: "",
+        ...noKaCyber,
+        ...(hosted
+          ? {
+              APP_URL: "https://akiba.example.org",
+              VERCEL_ENV: "",
+              KACYBER_APP_ID: "test-app",
+              KACYBER_API_KEY: "test-only-credential",
+              KACYBER_CALLBACK_SECRET: secret,
+              KACYBER_ENV: "sandbox",
+              AKIBA_PREMIUM_ENABLED: "1",
+            }
+          : {}),
         CRON_SECRET: secret,
         AKIBA_REVIEWERS: "review@example.org",
       },
@@ -264,7 +284,10 @@ async function storefront(t, simulator = true) {
       params.get("screen_hint"),
       flow === "google" ? null : flow === "signup" ? "sign-up" : "sign-in",
     );
-    assert.equal(params.get("redirect_uri"), base + "/api/auth/callback");
+    assert.equal(
+      params.get("redirect_uri"),
+      (hosted ? "https://akiba.example.org" : base) + "/api/auth/callback",
+    );
     assert.equal(params.get("code_challenge_method"), "S256");
     const code = Buffer.from(
       JSON.stringify({ email, challenge: params.get("code_challenge") }),
@@ -302,6 +325,9 @@ async function storefront(t, simulator = true) {
   const account = () => ({ email: randomUUID() + "@example.org" });
   return { dir, base, legacy, secret, get, post, begin, signIn, account };
 }
+
+test("KaCyberPay hosted product, ticket and Premium payments", async (t) =>
+  kacyberTest(t, await storefront(t, false, true)));
 
 test("Public pages, seller, private delivery and buyer", async (t) => {
   const { dir, base, legacy, secret, get, post, begin, signIn, account } =
@@ -2193,6 +2219,7 @@ test("Gateway verifies references and amounts before fulfilling signed callbacks
         DATABASE_URL: "",
         POSTGRES_URL: "",
         SQLITE_FILE: file,
+        ...noKaCyber,
         PAWAPAY_TOKEN: "fixture",
         PAWAPAY_LIVE: "0",
         AKIBA_SIMULATOR: "0",

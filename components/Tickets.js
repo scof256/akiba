@@ -9,7 +9,7 @@ import {
   Ticket,
   Clock,
 } from "lucide-react";
-import { Share, Phone, Mode, useAction } from "./Uganda";
+import { Share, ResumeCheckout, Phone, Mode, useAction } from "./Uganda";
 import { Banner, When, Pager, SearchBox, api, price } from "./EventShared";
 import { eventTime, maxTickets, saleState } from "../lib/event-format";
 
@@ -98,6 +98,7 @@ export function EventDetail({
   mine,
   user,
   pending,
+  hosted,
   mode,
 }) {
   const [selected, select] = useState(
@@ -131,7 +132,7 @@ export function EventDetail({
         phone: data.get("phone"),
         network: data.get("network"),
       });
-      location.assign("/events/tickets/" + booking.id);
+      location.assign(booking.url || "/events/tickets/" + booking.id);
     });
   }
   return (
@@ -167,6 +168,11 @@ export function EventDetail({
         {mine && (
           <a className="ug-link" href={path + "/manage"}>
             Manage this event →
+          </a>
+        )}
+        {mine && hosted && !e.paidReady && e.types.some((t) => t.price) && (
+          <a href="/wallet" className="ug-link">
+            Check your payout wallet to accept KaCyberPay payments →
           </a>
         )}
         {state === "upcoming" && (
@@ -275,10 +281,13 @@ export function EventDetail({
               {total > 0 && (
                 <>
                   <Mode mode={mode} />
-                  <Phone />
+                  <Phone hosted={hosted} />
                   <small>
                     Pay within 10 minutes or before the event ends, whichever
-                    comes first. Only enter your PIN on your phone.
+                    comes first.{" "}
+                    {hosted
+                      ? "Choose your payment method on KaCyberPay."
+                      : "Only enter your PIN on your phone."}
                   </small>
                 </>
               )}
@@ -299,7 +308,7 @@ export function EventDetail({
                 {busy
                   ? "Reserving…"
                   : total
-                    ? "Pay " + price(total)
+                    ? "Pay " + price(total) + (hosted ? " with KaCyberPay" : "")
                     : "Reserve free tickets"}
               </Button>
             </>
@@ -386,15 +395,23 @@ function Pending({ booking: b, now }) {
       <Mode mode={b.mode} />
       {seconds ? (
         <>
-          <h2>Confirm on your phone</h2>
+          <h2>
+            {b.network === "kacyber"
+              ? "Waiting for KaCyberPay"
+              : "Confirm on your phone"}
+          </h2>
           <strong>
             <Clock size={19} /> Held for {Math.floor(seconds / 60)}:
             {String(seconds % 60).padStart(2, "0")}
           </strong>
-          <p>
-            Approve {price(b.amount)} on your Mobile Money handset. Keep your
-            PIN private.
-          </p>
+          {b.network === "kacyber" ? (
+            <ResumeCheckout id={b.booking} amount={b.amount} />
+          ) : (
+            <p>
+              Approve {price(b.amount)} on your Mobile Money handset. Keep your
+              PIN private.
+            </p>
+          )}
         </>
       ) : (
         <p>
@@ -487,7 +504,7 @@ export function Receipt({ booking: b, now }) {
               failed: "Payment failed. No tickets were issued.",
               cancelled: "This reservation is cancelled.",
               refunding:
-                "Your tickets are void. A full refund is pending to your original Mobile Money number.",
+                "Your tickets are void. A full refund is pending to your original payment method.",
               refunded: "The full refund was confirmed.",
               review:
                 "The provider could not confirm your refund. Contact the organizer with the booking number.",

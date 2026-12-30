@@ -9,7 +9,12 @@ import {
   attendeeRows,
 } from "../../../lib/events";
 import { reserve, cancel } from "../../../lib/event-bookings";
-import { refreshOrder, pollTicket, ticketSweep } from "../../../lib/momo";
+import {
+  withCheckout,
+  refreshOrder,
+  pollTicket,
+  ticketSweep,
+} from "../../../lib/momo";
 import { bookingFor } from "../../../lib/event-pages";
 
 export const maxDuration = 60;
@@ -80,7 +85,10 @@ export default async function handler(req, res) {
         403,
       );
     if (action === "save") return res.json(await saveEvent(user, body));
-    if (action === "reserve") return res.json(await reserve(user, body));
+    if (action === "reserve")
+      return res.json(
+        await withCheckout(await reserve(user, body), user, null, body.amount),
+      );
     if (action === "manage") return res.json(await changeEvent(user, body));
     if (action === "checkin") return res.json(await checkIn(user, body));
     if (action === "cancel") {

@@ -45,6 +45,15 @@ const ProductMatch = ({ product }) => {
       </td>
       <td>
         <State value={product.status} />
+        {product.section === "products" && (
+          <a
+            className="pm-admin-link"
+            href={adminUrl("products", product.external_id)}
+            aria-label={"Manage " + product.name}
+          >
+            Manage →
+          </a>
+        )}
       </td>
     </tr>
   );

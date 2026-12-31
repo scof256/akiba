@@ -335,6 +335,50 @@ export async function kacyberTest(
       provider("OPEN");
     }
     assert.equal(requests().length, 4);
+    const edit = {
+      id: product,
+      action: "edit",
+      title: "Revised guide",
+      description: "Updated description",
+      prices: [{ tier: "Basic", amount: 20000 }],
+    };
+    assert.match(
+      await get("/products/" + product + "/edit", seller),
+      /guide.pdf/,
+    );
+    await post("v1/manage-product", edit, buyer, 404);
+    await post(
+      "v1/manage-product",
+      { ...edit, prices: [{ tier: "Basic", amount: 500 }] },
+      seller,
+      400,
+    );
+    await post("v1/manage-product", edit, seller);
+    assert.match(await get(listing, buyer), /Revised guide/);
+    assert.equal(
+      one("SELECT amount FROM ak_tiers WHERE product=?", product).amount,
+      20000,
+    );
+    assert.equal(
+      one("SELECT price FROM products WHERE id=?", product).price,
+      20000,
+    );
+    assert.equal(
+      one(
+        "SELECT amount FROM ak_orders WHERE product=? AND status='paid'",
+        product,
+      ).amount,
+      15000,
+    );
+    await post("v1/manage-product", { id: product, action: "delete" }, seller);
+    await post("v1/manage-product", edit, seller, 403);
+    await post("v1/visibility", { id: product, publish: true }, seller, 403);
+    assert.match(await get("/vault", seller), /View licensed plan/);
+    assert.equal((await fetch(base + "/l/" + product)).status, 404);
+    await post("v1/manage-product", { id: product, action: "restore" }, seller);
+    assert.equal((await fetch(base + "/l/" + product)).status, 404);
+    await post("v1/visibility", { id: product, publish: true }, seller);
+    assert.match(await get(listing, buyer), /UGX 20,000/);
     return;
   }
   const directTests = async () => {

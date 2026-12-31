@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { GraduationCap, Plus, Ticket, ArrowUpRight } from "lucide-react";
+import {
+  GraduationCap,
+  Plus,
+  Ticket,
+  ArrowUpRight,
+  Package,
+} from "lucide-react";
 import { ugx } from "../lib/market";
 import { money } from "../lib/price";
 import { eventTime } from "../lib/event-format";
@@ -32,7 +38,11 @@ export default function VendorOverview({
         <div>
           <h1>Vendor dashboard</h1>
         </div>
-        <nav aria-label="Publish">
+        <nav aria-label="Vendor actions">
+          <a className="btn" href="/products">
+            <Package size={17} />
+            My products
+          </a>
           <a className="btn" href="/create">
             <Plus size={17} />
             New product
@@ -80,7 +90,7 @@ export default function VendorOverview({
         <section className="panel">
           <div className="ug-row">
             <h2>Product performance</h2>
-            <a href="/products">View all →</a>
+            <a href="/products">Manage products →</a>
           </div>
           <small>
             {live} published · {products.length - live} private
@@ -96,9 +106,7 @@ export default function VendorOverview({
               : usd.get(p.id) || { sales: 0, gross: 0 };
             return (
               <div className="ak-vendor-item" key={p.id}>
-                <a href={p.managed ? "/wallet" : "/products/" + p.id + "/edit"}>
-                  {p.title}
-                </a>
+                <a href={"/products#product-" + p.id}>{p.title}</a>
                 <small>
                   {p.published
                     ? "Published"
@@ -111,9 +119,7 @@ export default function VendorOverview({
                 {p.published ? (
                   <a href={"/l/" + p.id}>Public page ↗</a>
                 ) : (
-                  <a
-                    href={p.managed ? "/wallet" : "/products/" + p.id + "/edit"}
-                  >
+                  <a href={"/products/" + p.id + "/edit"}>
                     {p.managed ? "Manage listing" : "Edit draft"}
                   </a>
                 )}

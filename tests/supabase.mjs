@@ -5,7 +5,13 @@ import assert from "node:assert/strict";
 import { databaseUrl, postgresOptions } from "../lib/database-config.mjs";
 import { createClient as browser } from "../utils/supabase/client.mjs";
 import { createClient as server } from "../utils/supabase/server.mjs";
-import { hostedCheckout, paymentMode } from "../lib/ak-config.js";
+import { collectionError, phoneNumber } from "../lib/uganda.js";
+import {
+  collectionMethods,
+  kaCyberConfig,
+  hostedCheckout,
+  paymentMode,
+} from "../lib/ak-config.js";
 
 test("Only private database settings select PostgreSQL", () => {
   const env = { NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co" };
@@ -32,6 +38,16 @@ test("A Marketplace database disables the local payment simulator", () => {
   }
 });
 
+test("Direct MoMo validates Uganda prefixes and whole UGX limits", () => {
+  for (const prefix of ["76", "77", "78", "70", "74", "75"]) {
+    const method = Number(prefix) >= 76 ? "mtn" : "airtel";
+    const phone = phoneNumber("+256 " + prefix + "1234567");
+    for (const amount of [500, 5000000])
+      assert.equal(collectionError(method, phone, amount, "Test Reader"), "");
+    for (const amount of [499, 5000001, 500.1, "1500"])
+      assert.ok(collectionError(method, phone, amount, "Test Reader"));
+  }
+});
 test("KaCyberPay takes priority and incomplete or mixed environments fail closed", () => {
   const saved = process.env;
   try {
@@ -45,11 +61,18 @@ test("KaCyberPay takes priority and incomplete or mixed environments fail closed
     assert.equal(hostedCheckout(), true);
     process.env.VERCEL_ENV = "production";
     assert.equal(paymentMode(), "disabled");
+    assert.deepEqual(collectionMethods(), []);
+    assert.match(kaCyberConfig().issues.join(" "), /Production requires/);
     process.env.APP_URL = "https://akiba.example.org";
     process.env.KACYBER_ENV = "live";
     assert.equal(paymentMode(), "disabled");
     process.env.KACYBER_API_KEY = "kcy_live_fixture";
     assert.equal(paymentMode(), "live");
+    assert.deepEqual(collectionMethods(), []);
+    process.env.KACYBER_DIRECT_METHODS = "momo";
+    assert.deepEqual(collectionMethods(), ["mtn", "airtel"]);
+    process.env.KACYBER_DIRECT_METHODS = "card";
+    assert.deepEqual(collectionMethods(), ["card"]);
     process.env.APP_URL = "http://localhost:3000";
     assert.equal(paymentMode(), "disabled");
   } finally {

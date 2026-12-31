@@ -300,6 +300,7 @@ export default async function handler(req, res) {
             user,
             browser,
             body.amount,
+            body.method ?? "hosted",
           ),
         );
     }

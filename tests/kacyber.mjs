@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 export async function kacyberTest(
   t,
   { base, dir, signIn, secret, account, get },
+  sandbox = false,
 ) {
   const origin = "https://akiba.example.org";
   const file = join(dir, "test.sqlite");
@@ -137,9 +138,157 @@ export async function kacyberTest(
     requestKey: randomUUID(),
   };
   provider("OPEN");
+  const admin = await signIn("login", { email: "review@example.org" });
+  const settings = await get("/admin/settings", admin);
+  assert.match(settings, sandbox ? /Sandbox/ : /Live configuration/);
+  assert.doesNotMatch(settings, /test-only-credential|test-app/);
+  assert.ok(!settings.includes(secret));
   const html = await get("/l/" + product, cookie);
   assert.match(html, /KaCyberPay/);
   assert.doesNotMatch(html, /test-only-credential|name="network"/);
+  assert.match(html, /MTN Mobile Money/);
+  assert.match(html, /Airtel Money/);
+  assert.match(html, /Visa or Mastercard/);
+  const directTests = async () => {
+    const status = async (id, identity) =>
+      (
+        await (
+          await fetch(base + "/api/v1/status?id=" + id, {
+            headers: { cookie: identity },
+          })
+        ).json()
+      ).status;
+    const mobile = async (method, phone, success) => {
+      const device = "ak_device=" + randomUUID(),
+        data = { ...order, method, phone, requestKey: randomUUID() };
+      await post(
+        "v1/checkout",
+        { ...data, method: method === "airtel" ? "mtn" : "airtel" },
+        device,
+        400,
+      );
+      await post("v1/checkout", { ...data, name: "R" }, device, 400);
+      const before = requests().length;
+      const result = await post("v1/checkout", data, device, 202);
+      const id = result.id;
+      assert.equal(result.url, undefined);
+      assert.equal(result.method, method);
+      assert.deepEqual(requests().at(-1), {
+        externalReferenceID: id,
+        customerName: "Reader",
+        narration: "AKIBA order " + id,
+        Currency: "UGX",
+        amount: 15000,
+        msisdn: "256" + phone.slice(1),
+        network: method.toUpperCase(),
+      });
+      assert.equal(await status(id, device), "pending");
+      assert.deepEqual(await post("v1/checkout", data, device, 202), result);
+      await post("v1/checkout", { ...data, method: "card" }, device, 409);
+      assert.equal(requests().length, before + 1);
+      const event = {
+        event: undefined,
+        session_id: undefined,
+        reference: undefined,
+        checkoutStatus: undefined,
+        currency: undefined,
+        externalReference: id,
+        transactionType: "mobile_collection",
+        Currency: "UGX",
+        amount: 15000,
+        network: method.toUpperCase(),
+        msisdn: "256" + phone.slice(1),
+        kacyberReference: one(
+          "select session_id from ak_kacyber_sessions where order_id=?",
+          id,
+        ).session_id,
+        status: success ? "COMPLETED" : "FAILED",
+      };
+      await callback(id, 403, event, false);
+      await callback(id, 409);
+      for (const changes of [
+        { msisdn: "256701111111" },
+        { Currency: "USD" },
+        { network: "CARD" },
+        { amount: 1 },
+        { kacyberReference: "other" },
+      ])
+        await callback(id, 409, { ...event, ...changes });
+      assert.equal(await status(id, device), "pending");
+      await callback(id, 204, event);
+      await callback(id, 204, event);
+      assert.equal(
+        await status(id, device),
+        success ? (sandbox ? "test_completed" : "paid") : "failed",
+      );
+      assert.equal(
+        one("select count(*) n from ak_licenses where order_id=?", id).n,
+        success && !sandbox ? 1 : 0,
+      );
+    };
+    await mobile("mtn", "0771230050", true);
+    await mobile("airtel", "0701230051", true);
+    await mobile("airtel", "0751230052", false);
+    const device = "ak_device=" + randomUUID();
+    await post(
+      "v1/checkout",
+      {
+        ...order,
+        method: "mtn",
+        phone: "0761230098",
+        requestKey: randomUUID(),
+      },
+      device,
+      502,
+    );
+    await post(
+      "v1/checkout",
+      {
+        ...order,
+        method: "card",
+        phone: "0771230099",
+        requestKey: randomUUID(),
+      },
+      device,
+      502,
+    );
+    const card = {
+      ...order,
+      method: "card",
+      phone: "0701230054",
+      requestKey: randomUUID(),
+    };
+    const result = await post("v1/checkout", card, device, 202);
+    const { id } = result;
+    assert.match(result.url, /^https:\/\/kacyberpay\.com\/checkout\//);
+    assert.equal(
+      requests().at(-1).callbackUrl,
+      origin + "/api/v1/webhooks/kacyber",
+    );
+    provider("PENDING");
+    assert.deepEqual(await post("v1/checkout", card, device, 202), result);
+    await callback(id, 503);
+    provider("PAID");
+    assert.equal(await status(id, device), "pending");
+    provider("SUCCESSFUL", { reference: randomUUID() });
+    await callback(id, 409);
+    provider("SUCCESSFUL");
+    await callback(id, 204);
+    await callback(id, 204);
+    assert.equal(await status(id, device), sandbox ? "test_completed" : "paid");
+    assert.equal(
+      one("select count(*) n from ak_licenses where order_id=?", id).n,
+      sandbox ? 0 : 1,
+    );
+    const expired = await post(
+      "v1/checkout",
+      { ...card, requestKey: randomUUID() },
+      device,
+      202,
+    );
+    provider("EXPIRED");
+    assert.equal(await status(expired.id, device), "failed");
+  };
   await post("v1/checkout", { ...order, amount: 1 }, cookie, 409);
   const created = await post("v1/checkout", order, cookie, 202);
   const { id } = created;
@@ -188,6 +337,27 @@ export async function kacyberTest(
   provider("PAID");
   await callback(id, 204);
   await callback(id, 204);
+  if (sandbox) {
+    assert.match(await get("/vault", cookie), /Sandbox payment confirmed/);
+    assert.equal(
+      (await fetch(base + "/api/v1/file?id=" + id, { headers: { cookie } }))
+        .status,
+      403,
+    );
+    await directTests();
+    for (const table of [
+      "ak_licenses",
+      "ak_transfers",
+      "ak_postings",
+      "ak_passes",
+    ])
+      assert.equal(one("select count(*) n from " + table).n, 0);
+    assert.equal(
+      one("select count(*) n from ak_orders where status='paid'").n,
+      0,
+    );
+    return;
+  }
   assert.equal(
     one("select count(*) n from ak_licenses where order_id=?", id).n,
     1,
@@ -352,4 +522,5 @@ export async function kacyberTest(
       .status,
     "active",
   );
+  await directTests();
 }

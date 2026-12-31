@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Admin from "../../components/admin/Layout";
-import { member } from "../../lib/db";
+import { kaCyberConfig, collectionMethods } from "../../lib/ak-config";
+import { member, query } from "../../lib/db";
 import { can } from "../../lib/permissions";
 import { verificationRequired } from "../../lib/seller-settings";
 
@@ -15,10 +16,35 @@ export async function getServerSideProps({ req, res }) {
       },
     };
   if (!can(user, "admin")) return { notFound: true };
-  return { props: { user, initial: await verificationRequired() } };
+  const checkout = kaCyberConfig();
+  if (checkout.mode && checkout.mode !== "disabled") {
+    const [binding] = await query(
+      "SELECT setting FROM ak_runtime WHERE name='mode'",
+    );
+    if (binding && binding.setting !== checkout.mode)
+      checkout.issues.push(
+        "Use a separate database for this payment environment.",
+      );
+    try {
+      await query("SELECT session_id FROM ak_kacyber_sessions LIMIT 0");
+    } catch (error) {
+      if (error.code !== "42P01") throw error;
+      checkout.issues.push(
+        "Apply the KaCyberPay checkout migration to this database.",
+      );
+    }
+  }
+  return {
+    props: {
+      user,
+      initial: await verificationRequired(),
+      checkout,
+      methods: collectionMethods(),
+    },
+  };
 }
 
-export default function Settings({ user, initial }) {
+export default function Settings({ user, initial, checkout, methods }) {
   const [saved, setSaved] = useState(initial);
   const [required, setRequired] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -85,6 +111,44 @@ export default function Settings({ user, initial }) {
           {error && <span role="alert">{error}</span>}
         </div>
       </form>
+      <section className="aa-panel aa-policy">
+        <div className="aa-row">
+          <h2>KaCyberPay checkout</h2>
+          <small>
+            {!checkout.mode
+              ? "Not configured"
+              : checkout.issues.length
+                ? "Setup incomplete"
+                : checkout.mode === "sandbox"
+                  ? "Sandbox"
+                  : "Live configuration"}
+          </small>
+        </div>
+        {checkout.issues.length ? (
+          checkout.issues.map((issue) => <p key={issue}>{issue}</p>)
+        ) : (
+          <>
+            <p>
+              {[
+                "Hosted checkout",
+                methods.includes("mtn") && "MTN and Airtel Money",
+                methods.includes("card") && "Visa and Mastercard",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            {checkout.mode === "sandbox" && (
+              <p>
+                Product tests only. Test payments issue no licenses or earnings.
+              </p>
+            )}
+            <small>
+              These checks cover server settings and database setup. Confirm
+              merchant activation and callback delivery with KaCyberPay.
+            </small>
+          </>
+        )}
+      </section>
     </Admin>
   );
 }

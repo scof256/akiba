@@ -16,6 +16,9 @@ import { ugx } from "../lib/market";
 import {
   tiers,
   networks,
+  collectionError,
+  mobileMethod,
+  phoneNumber,
   depositFor,
   sharePath,
   chunkBytes,
@@ -534,11 +537,11 @@ export function ResumeCheckout({ id, amount }) {
     </>
   );
 }
-function Pending({ id, mode, network, amount }) {
+function Pending({ id, mode, network, amount, method }) {
   const hosted = network === "kacyber";
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState(
-    hosted
+    hosted && !mobileMethod(method)
       ? "Waiting for KaCyberPay to confirm your payment."
       : "Approve the request on your handset. Never enter your Mobile Money PIN on AKIBA.",
   );
@@ -551,7 +554,7 @@ function Pending({ id, mode, network, amount }) {
       try {
         const result = await api("status?id=" + id);
         if (stopped) return;
-        if (result.status === "paid") {
+        if (result.status === "paid" || result.status === "test_completed") {
           location.assign("/vault");
           return;
         }
@@ -580,7 +583,9 @@ function Pending({ id, mode, network, amount }) {
   return (
     <div className="ug-stack ug-note">
       <span role="status">{message}</span>
-      {hosted && !failed && <ResumeCheckout id={id} amount={amount} />}
+      {hosted && !mobileMethod(method) && !failed && (
+        <ResumeCheckout id={id} amount={amount} />
+      )}
       {mode === "local" && (
         <div className="ug-row">
           {[true, false].map((approve) => (
@@ -616,7 +621,9 @@ function Pay({
   referrer,
   parent,
   hosted,
+  methods = [],
 }) {
+  const [method, setMethod] = useState("hosted");
   const [pending, start] = useState(null),
     key = useRef(null);
   const { run, error, busy } = useAction();
@@ -625,6 +632,15 @@ function Pay({
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.currentTarget));
     run(async () => {
+      if (!parent) {
+        const issue = collectionError(
+          method,
+          phoneNumber(data.phone),
+          amount,
+          data.name,
+        );
+        if (issue) throw Error(issue);
+      }
       key.current ||= crypto.randomUUID();
       const result = await api("checkout", {
         ...data,
@@ -643,21 +659,58 @@ function Pay({
   return (
     <form onSubmit={pay} className="ug-stack">
       <Mode mode={mode} />
+      {hosted && mode === "sandbox" && (
+        <strong>Test only. No product access or seller earnings.</strong>
+      )}
+      {hosted && methods.length > 0 && (
+        <fieldset disabled={busy}>
+          <legend>Payment method</legend>
+          {[...methods, "hosted"].map((value) => (
+            <label className="ak-option" key={value}>
+              <input
+                type="radio"
+                name="method"
+                value={value}
+                checked={method === value}
+                onChange={() => setMethod(value)}
+              />
+              <span>
+                {
+                  {
+                    mtn: "MTN Mobile Money",
+                    airtel: "Airtel Money",
+                    card: "Visa or Mastercard",
+                    hosted: "KaCyberPay checkout",
+                  }[value]
+                }
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {!parent && (
         <label>
-          Name on your license
+          Full name on your license
           <input name="name" required maxLength={80} autoComplete="name" />
         </label>
       )}
       <Phone hosted={hosted} />
       <small>
-        {hosted
+        {mobileMethod(method)
           ? parent
-            ? "Use the phone number from your deposit. Complete your balance on KaCyberPay."
-            : "Choose Mobile Money, card or wallet on KaCyberPay. Your purchase will appear in your vault."
-          : parent
-            ? "Use the same phone and network as your deposit."
-            : "Approve on your phone. Your purchase will appear in this browser’s vault."}
+            ? "Use your original number. Approve the request on your phone."
+            : "Approve the request on your phone. Never enter a PIN here."
+          : method === "card"
+            ? parent
+              ? "Use your original phone number. Enter card details only on KaCyberPay."
+              : "Enter your card details on the secure KaCyberPay page."
+            : hosted
+              ? parent
+                ? "Use the phone number from your deposit. Complete your balance on KaCyberPay."
+                : "Choose Mobile Money, card or wallet on KaCyberPay. Your purchase will appear in your vault."
+              : parent
+                ? "Use the same phone and network as your deposit."
+                : "Approve on your phone. Your purchase will appear in this browser’s vault."}
       </small>
       {error}
       <Button type="submit" disabled={busy || mode === "disabled"}>
@@ -759,6 +812,7 @@ export function MobileBuy({
           <Pay
             key={tier + partial}
             hosted={mobile.hosted}
+            methods={mobile.methods}
             {...{ tier, mode, referrer }}
             amount={partial ? depositFor(amount) : amount}
             deposit={partial}
@@ -787,7 +841,7 @@ export function MobileBuy({
     </div>
   );
 }
-function Purchase({ order: o, hosted }) {
+function Purchase({ order: o, hosted, methods }) {
   const [page, setPage] = useState(1);
   const url = "/api/v1/file?id=" + o.id,
     deposit = o.stage === "deposit";
@@ -800,8 +854,13 @@ function Purchase({ order: o, hosted }) {
         <b>{ugx(o.amount)}</b>
       </div>
       <small>
-        {o.tier} · {o.stage} · {o.status} · {date(o.created)} · {o.mode}
+        {o.tier} · {o.stage} ·{" "}
+        {o.status === "test_completed" ? "Test completed" : o.status} ·{" "}
+        {date(o.created)} · {o.mode}
       </small>
+      {o.status === "test_completed" && (
+        <p>Sandbox payment confirmed. No access or earnings were issued.</p>
+      )}
       {o.status === "pending" && <Pending {...o} />}
       {o.status === "paid" &&
         (o.revoked ? (
@@ -861,6 +920,7 @@ function Purchase({ order: o, hosted }) {
                   </summary>
                   <Pay
                     parent={o.id}
+                    methods={methods}
                     hosted={hosted}
                     mode={o.mode}
                     amount={o.total - o.amount}
@@ -895,7 +955,12 @@ export default function Uganda(props) {
           </a>
           {rows.length ? (
             rows.map((o) => (
-              <Purchase key={o.id} order={o} hosted={props.hosted} />
+              <Purchase
+                key={o.id}
+                order={o}
+                hosted={props.hosted}
+                methods={props.methods}
+              />
             ))
           ) : (
             <EmptyCollection title="Your vault is empty" art="wallet" />

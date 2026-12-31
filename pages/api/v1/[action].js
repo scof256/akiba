@@ -187,8 +187,8 @@ export default async function handler(req, res) {
         await checkMode();
         return res.json(await walletAction(user.id, body));
       }
-      // A public preview takes no payment. Checkout still requires both
-      // checkMode() and an active seller wallet in createOrder().
+      // A preview takes no payment. KaCyberPay can collect product payments
+      // before wallet setup. Legacy collection still requires a wallet.
       const paused = paymentMode() === "disabled";
       if (action === "publish") {
         if (!paused) await checkMode();

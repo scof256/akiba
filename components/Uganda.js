@@ -1,3 +1,4 @@
+import { can } from "../lib/permissions";
 import { EmptyCollection } from "./PageIntro";
 import { productFile } from "../lib/product-file.mjs";
 import { storeKey } from "../lib/categories";
@@ -721,6 +722,56 @@ function Pay({
     </form>
   );
 }
+export function CheckoutNotice({ checkout, user, seller = false }) {
+  if (checkout === "platform")
+    return (
+      <div className="ug-note ug-stack">
+        <span>
+          {seller
+            ? "Buyers can preview your listing. UGX checkout is paused across AKIBA. Once payments are enabled, buyers can use this same link."
+            : "UGX checkout is paused across AKIBA. You can preview this product and try again later."}
+        </span>
+        {can(user, "admin") && (
+          <a className="ug-link" href="/admin/settings#checkout">
+            Check KaCyberPay settings →
+          </a>
+        )}
+      </div>
+    );
+  if (checkout === "restricted" || checkout === "wallet")
+    return (
+      <div className="ug-note ug-stack">
+        <span>
+          Checkout is paused for this listing. The preview is available.
+        </span>
+        {seller &&
+          (checkout === "wallet" ? (
+            <a className="ug-link" href="/wallet">
+              Link wallet to accept payments
+            </a>
+          ) : (
+            <a className="ug-link" href="/support">
+              Contact support about this listing
+            </a>
+          ))}
+      </div>
+    );
+  if (!seller) return null;
+  if (checkout === "payout_pending")
+    return (
+      <div className="ug-note ug-stack">
+        Buyers can pay now. Your earnings stay on hold until you link a payout
+        wallet and the hold period ends.
+        <a className="ug-link" href="/wallet">
+          Link a wallet to receive earnings
+        </a>
+      </div>
+    );
+  if (checkout === "test")
+    return <p>Test checkout only. Buyers cannot make real payments here.</p>;
+  return checkout === "ready" ? <p>Buyers can pay using this link.</p> : null;
+}
+
 export function MobileBuy({
   item,
   mobile,
@@ -746,16 +797,11 @@ export function MobileBuy({
             <strong>{ugx(t.amount)}</strong>
           </div>
         ))}
-        <p className="ug-note">
-          Checkout is paused. This listing is available for preview only.
-        </p>
-        {user?.id === item.owner && (
-          <a href="/wallet" className="ak-cta">
-            {!item.handle && (mobile.hosted || mode !== "disabled")
-              ? "Link wallet to accept payments"
-              : "Manage listing"}
-          </a>
-        )}
+        <CheckoutNotice
+          checkout={mobile.checkout}
+          user={user}
+          seller={user?.id === item.owner}
+        />
         <Share origin={origin} title={item.title} path={listingPath} />
       </div>
     );
@@ -763,11 +809,14 @@ export function MobileBuy({
   return (
     <div className="ug-stack">
       {user?.id === item.owner ? (
-        <a href="/wallet" className="ak-cta">
-          {mobile.hosted && !item.handle
-            ? "Link a wallet to receive earnings"
-            : "Manage listing"}
-        </a>
+        <>
+          <CheckoutNotice checkout={mobile.checkout} user={user} seller />
+          {mobile.checkout !== "payout_pending" && (
+            <a href="/wallet" className="ak-cta">
+              Manage listing
+            </a>
+          )}
+        </>
       ) : (
         <>
           <fieldset>

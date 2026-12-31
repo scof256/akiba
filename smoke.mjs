@@ -2405,10 +2405,20 @@ test("Phone PDF and cover can be published with checkout paused", async (t) => {
   const data = { ...book, draftId, options: [{ price: 12500, asset }] };
   assert.equal((await request("publish", data, "")).status, 401);
   assert.equal((await request("publish", data, other)).status, 403);
-  const { path, id } = await send("publish", data);
+  const { path, id, checkout } = await send("publish", data);
+  assert.equal(checkout, "platform");
   assert.equal(path, "/l/" + draftId);
   const page = await get(path);
-  assert.match(page, /Checkout is paused/);
+  assert.match(page, /UGX checkout is paused across AKIBA/);
+  assert.doesNotMatch(page, /Check KaCyberPay settings|KACYBER_API_KEY/);
+  const sellerPage = await get(path, seller);
+  assert.match(sellerPage, /buyers can use this same link/);
+  assert.doesNotMatch(
+    sellerPage,
+    /Link wallet to accept payments|Check KaCyberPay settings/,
+  );
+  const reviewer = await signIn("login", { email: "review@example.org" });
+  assert.match(await get(path, reviewer), /href="\/admin\/settings#checkout"/);
   assert.doesNotMatch(page, /Pay with Mobile Money|\/@null\//);
   assert.ok((await get("/discover")).includes('href="' + path + '"'));
   assert.match(await get("/wallet", seller), /Unpublish/);

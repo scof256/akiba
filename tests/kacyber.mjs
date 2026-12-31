@@ -399,8 +399,19 @@ export async function kacyberTest(
   const guest = "ak_device=" + randomUUID();
   const sale = { ...order, phone: "0771230057", requestKey: randomUUID() };
   assert.match(await get(direct, guest), /Pay with KaCyberPay/);
+  assert.match(await get(direct, seller), /Link a wallet to receive earnings/);
+  run("UPDATE ak_runtime SET setting='sandbox' WHERE name='mode'");
+  assert.match(await get(direct, guest), /UGX checkout is paused across AKIBA/);
+  run("UPDATE ak_runtime SET setting='live' WHERE name='mode'");
+  run("INSERT INTO ak_runtime VALUES(?, '1')", "hold:products:" + product);
+  assert.match(await get(direct, guest), /Checkout is paused for this listing/);
+  run("DELETE FROM ak_runtime WHERE name=?", "hold:products:" + product);
   run("INSERT INTO ak_runtime VALUES(?, '1')", "hold:vendors:" + owner);
-  assert.match(await get(direct, guest), /Checkout is paused/);
+  assert.match(await get(direct, guest), /Checkout is paused for this listing/);
+  assert.doesNotMatch(
+    await get(direct, seller),
+    /Link wallet to accept payments/,
+  );
   await post("v1/checkout", sale, guest, 400);
   run("DELETE FROM ak_runtime WHERE name=?", "hold:vendors:" + owner);
   run(

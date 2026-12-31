@@ -11,7 +11,13 @@ import { GraduationCap, ArrowRight } from "lucide-react";
 import { post as courseAction } from "./scholar/Shared";
 import { coursePath } from "../lib/scholar/model";
 import { ListingAssistant } from "./ListingTools";
-import { Connect, saveProduct, Share, useAction } from "./Uganda";
+import {
+  CheckoutNotice,
+  Connect,
+  saveProduct,
+  Share,
+  useAction,
+} from "./Uganda";
 import { Form } from "./Shared";
 
 function Cover({ initial = "" }) {
@@ -290,7 +296,11 @@ export default function ProductEditor({
           publish,
         });
         if (result?.path)
-          setDone({ title: data.get("title"), path: result.path });
+          setDone({
+            title: data.get("title"),
+            path: result.path,
+            checkout: result.checkout,
+          });
       } finally {
         setProgress("");
       }
@@ -300,12 +310,7 @@ export default function ProductEditor({
     return (
       <div className="ug-card ug-stack">
         <h2>Your listing is public</h2>
-        {paused && (
-          <p>
-            Buyers can preview your listing. Checkout stays paused until Mobile
-            Money is available and your wallet is linked.
-          </p>
-        )}
+        <CheckoutNotice checkout={done.checkout} user={user} seller />
         <a href={done.path}>{origin + done.path}</a>
         <Share origin={origin} {...done} />
         <a className="ug-link" href="/earn?view=vendor">
@@ -510,7 +515,7 @@ export default function ProductEditor({
                   : shillings
                     ? user.canSell && paused && !unavailable
                       ? mobile
-                        ? "You can publish your listing now. Mobile Money checkout is paused."
+                        ? "You can publish now. UGX payments are temporarily unavailable."
                         : "Enter 0 for free access or at least UGX 1,000 for a paid listing."
                       : hosted
                         ? p.slug
@@ -641,19 +646,17 @@ export default function ProductEditor({
                 )}
                 {canPublish ? (
                   <>
-                    {hosted && !linked && (
+                    {hosted && mode === "live" && !linked && (
                       <small>
                         You can accept payments now. Earnings stay on hold until
                         you link your payout wallet.
                       </small>
                     )}
                     {paused && (
-                      <small>
-                        Only the listing and preview will be public. The full
-                        file stays locked until a buyer pays. To receive
-                        payments, link your wallet when Mobile Money is
-                        available.
-                      </small>
+                      <CheckoutNotice checkout="platform" user={user} seller />
+                    )}
+                    {hosted && mode === "sandbox" && (
+                      <CheckoutNotice checkout="test" user={user} seller />
                     )}
                     <Button type="submit" disabled={busy}>
                       {paused

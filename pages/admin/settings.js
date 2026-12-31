@@ -111,7 +111,7 @@ export default function Settings({ user, initial, checkout, methods }) {
           {error && <span role="alert">{error}</span>}
         </div>
       </form>
-      <section className="aa-panel aa-policy">
+      <section id="checkout" className="aa-panel aa-policy">
         <div className="aa-row">
           <h2>KaCyberPay checkout</h2>
           <small>

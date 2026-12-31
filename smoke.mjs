@@ -2476,6 +2476,11 @@ test("Phone PDF and cover can be published with checkout paused", async (t) => {
   const downloaded = await fetch(download, { headers: { cookie: other } });
   assert.equal(downloaded.status, 200);
   assert.ok(bytes.equals(Buffer.from(await downloaded.arrayBuffer())));
+  await send("manage-product", { id: freeId, action: "delete" });
+  assert.equal((await fetch(base + "/l/" + freeId)).status, 404);
+  const retained = await fetch(download, { headers: { cookie: other } });
+  assert.equal(retained.status, 200);
+  assert.ok(bytes.equals(Buffer.from(await retained.arrayBuffer())));
 });
 
 test("Vendor event publication and private support during payment downtime", async (t) => {
@@ -3696,4 +3701,122 @@ test("Seller review and learning keep working during the private profile rollout
   );
   assert.match(await get("/scholar/learning", seller), /My learner profile/);
   assert.match(await get("/account?apply=1", admin), /Save and finish later/);
+});
+
+test("Product owners and administrators can remove and restore listings without revoking purchases", async (t) => {
+  const { dir, base, get, post, signIn, account } = await storefront(t);
+  const seller = await signIn("signup", account());
+  const buyer = await signIn("signup", account());
+  const reviewerAccount = account();
+  const reviewer = await signIn("signup", reviewerAccount);
+  const admin = await signIn("login", { email: "review@example.org" });
+  const db = new DatabaseSync(join(dir, "test.sqlite"));
+  t.after(() => db.close());
+  db.prepare(
+    "INSERT INTO ak_staff_access(member,identity_id,vendors) SELECT id,workos_id,1 FROM members WHERE email=?",
+  ).run(reviewerAccount.email);
+  const props = async (path, cookie = seller) =>
+    JSON.parse(
+      (await get(path, cookie)).match(
+        /<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s,
+      )[1],
+    ).props.pageProps;
+  const send = async (route, body, cookie, expected = 200) => {
+    const r = await fetch(base + "/api/v1/" + route, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    assert.equal(r.status, expected, route + ":" + (await r.text()));
+  };
+  const book = {
+    title: "Plant guide",
+    category: "books",
+    price: "10.00",
+    currency: "USD",
+    body: "Private instructions",
+  };
+  await post("save", { ...book, saveDraft: "1" }, seller);
+  const { id } = (await props("/products")).rows[0];
+  const manage = (action, cookie = seller, status) =>
+    send("manage-product", { id, action, admin: true }, cookie, status);
+  const moderate = (action, cookie = admin, status, reason = "Check listing") =>
+    send("admin", { id, section: "products", action, reason }, cookie, status);
+  const hidden = async () => {
+    assert.equal((await fetch(base + "/l/" + id)).status, 404);
+    assert.equal(
+      (
+        await fetch(base + "/products/" + id + "/edit", {
+          headers: { cookie: seller },
+        })
+      ).status,
+      404,
+    );
+    assert.equal((await props("/products")).rows.length, 0);
+    assert.equal(
+      (await props("/products?status=deleted", buyer)).rows.length,
+      0,
+    );
+    assert.equal((await props("/products?status=deleted")).rows[0].id, id);
+  };
+  await manage("delete", "", 401);
+  await manage("delete", buyer, 404);
+  await manage("delete");
+  await hidden();
+  assert.equal((await props("/dashboard")).drafts.products.length, 0);
+  await manage("delete", seller, 409);
+  await manage("restore");
+  db.exec("INSERT INTO ak_runtime VALUES('seller-verification','optional')");
+  const publish = () => post("save", { ...book, id, published: "on" }, seller);
+  await publish();
+  await post("buy", { id }, buyer);
+  await manage("unpublish");
+  assert.equal((await props("/products")).rows[0].published, 0);
+  await publish();
+  await moderate("delete", seller, 403);
+  await moderate("delete", reviewer, 403);
+  await moderate("delete", admin, 400, "");
+  await moderate("unpublish");
+  assert.equal((await props("/products")).rows[0].published, 0);
+  await publish();
+  await moderate("block");
+  await manage("delete", seller, 403);
+  await moderate("delete");
+  await hidden();
+  assert.equal((await props("/admin/products", admin)).rows.length, 0);
+  assert.equal(
+    (await props("/admin/products?status=deleted", admin)).rows[0].id,
+    id,
+  );
+  await manage("restore", seller, 403);
+  await post("save", { ...book, id, published: "on" }, seller, 403);
+  assert.match(await get("/library", buyer), /Plant guide/);
+  assert.match(await get("/dashboard/sales", seller), /Plant guide/);
+  await moderate("restore");
+  assert.equal((await props("/products")).rows[0].blocked, 1);
+  await post("save", { ...book, id, published: "on" }, seller, 403);
+  await moderate("release");
+  assert.equal((await fetch(base + "/l/" + id)).status, 404);
+  await publish();
+  await manage("delete");
+  await post("save", { ...book, id, published: "on" }, seller, 403);
+  await hidden();
+  await manage("restore");
+  assert.equal((await props("/products")).rows[0].published, 0);
+  assert.equal(
+    db
+      .prepare(
+        "SELECT count(*) n FROM ak_listing_history WHERE product=? AND action='delete'",
+      )
+      .get(id).n,
+    3,
+  );
+  assert.equal(
+    db
+      .prepare(
+        "SELECT reason FROM ak_reviews WHERE subject=? AND action='delete'",
+      )
+      .get("products:" + id).reason,
+    "Check listing",
+  );
 });

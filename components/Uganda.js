@@ -250,7 +250,12 @@ function Listings({ wallet, products, origin, mode, hosted }) {
   const { run, error, busy } = useAction();
   return (
     <>
-      <h2>Your listings</h2>
+      <div className="ug-row">
+        <h2>Your listings</h2>
+        <a className="ug-link" href="/products">
+          Manage products →
+        </a>
+      </div>
       {error}
       {!products.length && (
         <p>Publish a file to get a link you can share in WhatsApp.</p>

@@ -73,7 +73,12 @@ export function SellerHome({ user, drafts }) {
       </nav>
       <VerificationNotice user={user} />
       <section className="ug-card ug-stack">
-        <h2>Recent drafts</h2>
+        <div className="ug-row">
+          <h2>Recent drafts</h2>
+          <a className="ug-link" href="/products">
+            Manage products →
+          </a>
+        </div>
         {!drafts.products.length && !drafts.events.length && (
           <div className="ak-draft-empty">
             <Print art="journal" />

@@ -268,7 +268,13 @@ function AdminAction({ section, id, actions }) {
   }
   return (
     <form className="aa-panel aa-action" onSubmit={submit}>
-      <h2>{section === "users" ? "Account security" : "Moderation"}</h2>
+      <h2>
+        {section === "users"
+          ? "Account security"
+          : section === "products"
+            ? "Manage product"
+            : "Moderation"}
+      </h2>
       <label>
         Internal note or reason
         <textarea
@@ -284,7 +290,9 @@ function AdminAction({ section, id, actions }) {
           <button
             value={key}
             key={key}
-            className={key === "block" || key === "signout" ? "aa-danger" : ""}
+            className={
+              ["delete", "block", "signout"].includes(key) ? "aa-danger" : ""
+            }
             disabled={busy}
           >
             {label}
@@ -461,13 +469,31 @@ function Listing({ item, section, user }) {
           ))}
         </section>
       )}
+      {!event && user.id === item.owner && (
+        <a
+          href={
+            item.status === "deleted" ? "/products?status=deleted" : "/products"
+          }
+        >
+          Manage in My products →
+        </a>
+      )}
       {user.id !== item.owner && (
         <AdminAction
           section={section}
           id={item.id}
           actions={[
             ["note", "Add note"],
-            ...(item.status === "cancelled"
+            ...(!event && can(user, "admin") && item.status === "published"
+              ? [
+                  [
+                    "unpublish",
+                    "Unpublish",
+                    "Unpublish this product? The vendor can publish it again. Use Block listing to prevent republication.",
+                  ],
+                ]
+              : []),
+            ...(item.status === "cancelled" || item.status === "deleted"
               ? []
               : [
                   blocked
@@ -482,6 +508,23 @@ function Listing({ item, section, user }) {
                         "Hide this listing and prevent republication? Existing purchases and tickets will remain valid.",
                       ],
                 ]),
+            ...(!event && can(user, "admin")
+              ? [
+                  item.status === "deleted"
+                    ? [
+                        "restore",
+                        "Restore product",
+                        "Restore this product as private? Any moderation hold will remain in place.",
+                      ]
+                    : [
+                        "delete",
+                        "Delete product",
+                        "Move “" +
+                          item.title +
+                          "” to Deleted? Only an administrator can restore it. Existing purchases and subscriptions stay in place.",
+                      ],
+                ]
+              : []),
           ]}
         />
       )}
@@ -656,7 +699,9 @@ function Browse({ filters, section, rows, more, user }) {
         {product && <input type="hidden" name="product" value={product} />}
         {statusFilters[section] && (
           <select name="status" aria-label="Status" defaultValue={status}>
-            <option value="">Any status</option>
+            <option value="">
+              {section === "products" ? "All except deleted" : "Any status"}
+            </option>
             {statusFilters[section].map((x) => (
               <option key={x}>{x}</option>
             ))}

@@ -1,4 +1,5 @@
 import { saveVerification } from "../../../lib/seller-settings";
+import { manageProduct } from "../../../lib/product-management";
 import { adminAction } from "../../../lib/admin";
 import { staffAction } from "../../../lib/staff";
 import {
@@ -153,6 +154,8 @@ export default async function handler(req, res) {
     }
     if (action === "seller-settings")
       return res.json(await saveVerification(user, body));
+    if (action === "manage-product")
+      return res.json(await manageProduct(user, body));
     if (action === "admin") return res.json(await adminAction(user, body));
     if (action === "staff") return res.json(await staffAction(user, body));
     if (action === "vendor") return res.json(await vendorAction(user, body));

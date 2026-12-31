@@ -1,3 +1,4 @@
+import { can } from "../lib/permissions";
 import { MarketplaceLinks, MobileNavigation } from "./MarketplaceNavigation";
 import CartForm from "./CartForm";
 import AccountMenu from "./AccountMenu";
@@ -651,6 +652,19 @@ function Detail({
             )}
           </div>
           <p>{item.description}</p>
+          {!item.sample &&
+            user &&
+            (user.id === item.owner
+              ? user.roles.includes("vendor") && (
+                  <a className="ug-link" href={"/products#product-" + item.id}>
+                    Manage this product →
+                  </a>
+                )
+              : can(user, "vendors") && (
+                  <a className="ug-link" href={"/admin/products/" + item.id}>
+                    Manage in admin →
+                  </a>
+                ))}
           {mobile ? (
             <MobileBuy
               {...{ item, mobile, user, wallet, mode, referrer, origin }}
@@ -735,7 +749,7 @@ function Detail({
               </Button>
             </CartForm>
           )}
-          {!item.sample && (
+          {!item.sample && user?.id !== item.owner && (
             <a
               className="ug-link ak-report"
               href={"/support?report=product-" + item.id}

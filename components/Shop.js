@@ -1,3 +1,4 @@
+import { ProductManager, ListingEditor } from "./ProductManager";
 import CourseLinks from "./scholar/CourseLinks";
 import { EmptyCollection } from "./PageIntro";
 import { VerificationNotice } from "./SellerHome";
@@ -30,7 +31,7 @@ export default function Shop({
       <>
         <h1>{view === "products" ? "Products" : "Wishlists"}</h1>
         {view === "products" && (
-          <div className="bar">
+          <div className="bar pm-bar">
             <a className="btn" href="/products/new">
               New product
             </a>
@@ -44,13 +45,17 @@ export default function Shop({
             )}
           </div>
         )}
-        {view === "products" && <CourseLinks courses={props.courses} edit />}
-        {(rows.length > 0 || !props.courses?.length) && (
-          <Cards
-            rows={rows}
-            edit={view === "products"}
-            wishlist={view === "wishlists"}
-          />
+        {view === "products" ? (
+          <>
+            <ProductManager
+              rows={rows}
+              deleted={props.deleted}
+              canSell={user.canSell}
+            />
+            <CourseLinks courses={props.courses} edit />
+          </>
+        ) : (
+          <Cards rows={rows} wishlist />
         )}
         {!!shared.length && (
           <>
@@ -69,6 +74,8 @@ export default function Shop({
         )}
       </>
     );
+  if (view === "edit" && p.managed)
+    return <ListingEditor product={p} key={p.id} />;
   if (view === "edit" || view === "create")
     return (
       <ProductEditor key={p.id || "new"} product={p} user={user} {...props} />

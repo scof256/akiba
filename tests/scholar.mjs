@@ -506,6 +506,19 @@ export async function scholarTests(
       ).run(receipt, learner, product);
       await post(enroll, other);
       assert.equal((await read(other)).course.title, next.title);
+      const manage = async (action) => {
+        const result = await fetch(base + "/api/v1/manage-product", {
+          method: "POST",
+          headers: { cookie: owner, "Content-Type": "application/json" },
+          body: JSON.stringify({ id: product, action }),
+        });
+        assert.equal(result.status, 200, await result.text());
+      };
+      await manage("delete");
+      assert.equal((await read(other)).course.title, next.title);
+      assert.equal((await getProps(path, other)).offer, null);
+      await manage("restore");
+      assert.equal((await read(other)).course.title, next.title);
       db.prepare("UPDATE receipts SET state='refunded' WHERE id=?").run(
         receipt,
       );

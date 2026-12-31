@@ -219,7 +219,8 @@ async function storefront(t, simulator = true, hosted = false) {
               KACYBER_APP_ID: "test-app",
               KACYBER_API_KEY: "test-only-credential",
               KACYBER_CALLBACK_SECRET: secret,
-              KACYBER_ENV: "sandbox",
+              KACYBER_ENV: hosted === "sandbox" ? "sandbox" : "live",
+              KACYBER_DIRECT_METHODS: "momo,card",
               AKIBA_PREMIUM_ENABLED: "1",
             }
           : {}),
@@ -328,6 +329,9 @@ async function storefront(t, simulator = true, hosted = false) {
 
 test("KaCyberPay hosted product, ticket and Premium payments", async (t) =>
   kacyberTest(t, await storefront(t, false, true)));
+
+test("KaCyberPay sandbox receipts never issue access or earnings", async (t) =>
+  kacyberTest(t, await storefront(t, false, "sandbox"), true));
 
 test("Public pages, seller, private delivery and buyer", async (t) => {
   const { dir, base, legacy, secret, get, post, begin, signIn, account } =

@@ -8,13 +8,64 @@ globalThis.fetch = async (input, options) => {
   if (!/kacyber|pawapay/.test(url.hostname)) return original(input, options);
   const req = new Request(input, options);
   const path = "/api/v1/checkout/sessions";
+  const live = process.env.KACYBER_ENV === "live";
+  const card = "/api/v1/cards/collections";
+  const momo = "/api/v1/momo/collections";
   if (
-    url.origin !== "https://sandbox.kacyber.africa" ||
-    !url.pathname.startsWith(path) ||
+    url.origin !==
+    (live ? "https://kacyberpay.com" : "https://sandbox.kacyber.africa")
+  )
+    throw Error("Wrong gateway");
+  if (url.pathname.startsWith(card)) {
+    if (
+      req.headers.get("authorization") !== "Bearer test-only-credential" ||
+      req.headers.has("x-api-key")
+    )
+      throw Error("Card auth");
+    if (req.method === "POST" && url.pathname === card) {
+      const order = await req.json();
+      if (req.headers.get("idempotency-key") !== order.reference)
+        throw Error("Card key");
+      appendFileSync(
+        process.env.SQLITE_FILE + ".log",
+        JSON.stringify(order) + "\n",
+      );
+      const id = randomUUID();
+      const data = {
+        id,
+        reference: order.reference,
+        amount: order.amount,
+        currency: order.currency,
+        status: "PENDING",
+        paymentUrl: "https://kacyberpay.com/checkout/" + id,
+      };
+      sessions.set(id, data);
+      if (order.customer.phone.endsWith("099"))
+        data.paymentUrl = "https://kacyberpay.com.example.org/checkout/" + id;
+      return Response.json(data);
+    }
+  } else if (
     req.headers.get("x-app-id") !== "test-app" ||
     req.headers.get("x-api-key") !== "test-only-credential"
   )
-    throw Error("Wrong gateway or authorization");
+    throw Error("Wrong authorization");
+  if (url.pathname === momo && req.method === "POST") {
+    const order = await req.json();
+    appendFileSync(
+      process.env.SQLITE_FILE + ".log",
+      JSON.stringify(order) + "\n",
+    );
+    if (order.msisdn.endsWith("098"))
+      return Response.json({ errorCode: "KC03" }, { status: 422 });
+    return Response.json(
+      {
+        success: "true",
+        status: "pending",
+        kacyberReference: "KUG" + randomUUID(),
+      },
+      { status: 202 },
+    );
+  }
   if (req.method === "POST" && url.pathname === path) {
     const order = await req.json();
     if (req.headers.get("Idempotency-Key") !== order.reference)
@@ -39,7 +90,9 @@ globalThis.fetch = async (input, options) => {
     return Response.json(data);
   }
   if (req.method !== "GET") throw Error("Unexpected method");
-  const row = sessions.get(url.pathname.slice(path.length + 1));
+  const row = sessions.get(
+    url.pathname.slice(url.pathname.lastIndexOf("/") + 1),
+  );
   if (!row) return new Response(null, { status: 404 });
   return Response.json({
     ...row,

@@ -1,5 +1,5 @@
 // Only this public shell can enter Cache Storage. Licensed bytes stay encrypted in IndexedDB.
-const version = "akiba-shell-v1",
+const version = "akiba-shell-v2",
   files = ["/offline.html", "/offline.js", "/images/akiba.svg"];
 self.addEventListener("install", (event) =>
   event.waitUntil(

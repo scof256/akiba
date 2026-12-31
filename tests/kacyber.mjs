@@ -87,7 +87,7 @@ export async function kacyberTest(
       amount: 15000,
     }),
   );
-  const cookie = "ak_device=" + randomUUID();
+  const cookie = "ak_device=" + randomUUID() + "; cart=guest-" + randomUUID();
   const post = async (route, body, identity = cookie, expected = 200) => {
     const result = await fetch(base + "/api/" + route, {
       method: "POST",
@@ -145,7 +145,14 @@ export async function kacyberTest(
   assert.doesNotMatch(settings, /test-only-credential|test-app/);
   assert.ok(!settings.includes(secret));
   if (onlineOnly) run("DELETE FROM ak_wallets WHERE member=?", owner);
-  const html = await get("/l/" + product, cookie);
+  const productPage = await get("/l/" + product, cookie);
+  assert.match(productPage, /Buy now/);
+  assert.match(productPage, /Add to cart/);
+  const listing = "/checkout?id=" + product + "&tier=Basic";
+  const html = await get(listing, cookie);
+  assert.match(html, /Order summary/);
+  assert.match(html, /Name<input[^>]*name="name"/);
+  assert.doesNotMatch(html, /name on your license/i);
   assert.match(html, /KaCyberPay/);
   assert.doesNotMatch(html, /test-only-credential|name="network"/);
   assert.match(html, /MTN Mobile Money/);
@@ -157,7 +164,6 @@ export async function kacyberTest(
     /card or wallet|value="hosted"|Link a wallet to receive/,
   );
   assert.doesNotMatch(html, /confirmOwnPurchase/);
-  const listing = "/l/" + product;
   const own = await get(listing, seller);
   assert.match(own, /name="confirmOwnPurchase"/);
   assert.match(own, /name="phone"/);
@@ -170,13 +176,60 @@ export async function kacyberTest(
     await post("v1/checkout", { ...order, method: "hosted_card" }, seller, 400);
     await post("v1/checkout", { ...order, method: "wallet" }, cookie, 400);
     await post("v1/checkout", { ...order, method: "card" }, cookie, 400);
+    const cart = async (action, fields, expected = 200) => {
+      const response = await fetch(base + "/api/" + action, {
+        method: "POST",
+        headers: {
+          cookie,
+          "X-Akiba-Cart": "1",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ id: product, variant: "Basic", ...fields }),
+      });
+      assert.equal(response.status, expected, await response.clone().text());
+      if (expected === 200)
+        assert.equal((await response.json()).destination, "/checkout");
+    };
+    await cart("add", { variant: "Nonexistent" }, 400);
+    await cart("add", { qty: "2" }, 400);
+    await cart("add", {});
+    await cart("add", {});
+    await cart("quantity", { qty: "3" }, 400);
+    assert.equal(
+      JSON.parse(await get("/cart_items_count", cookie)).cart_items_count,
+      1,
+    );
+    assert.match(await get("/checkout", cookie), /UGX 15,000/);
+    assert.doesNotMatch(await get("/checkout", buyer), /Study guide/);
+    // A mixed cart must never send UGX prices to the dollar payment path.
+    const usd = randomUUID();
+    run(
+      "INSERT INTO products VALUES(?,?,'Sketchbook','Download',1250,'File',1,?)",
+      usd,
+      owner,
+      now,
+    );
+    await cart("add", { id: usd, variant: "" });
+    const mixed = await get("/checkout", cookie);
+    assert.match(mixed, /UGX 15,000/);
+    assert.match(mixed, /\$12\.50/);
+    await cart("remove", { id: usd, variant: "" });
+    await cart("remove", {});
+    assert.match(await get("/checkout", cookie), /Your cart is empty/);
     for (const [method, expected] of [
       ["hosted_momo", "MOBILEMONEY"],
       ["hosted_card", "CARD"],
     ]) {
       assert.ok(html.includes('value="' + method + '"'));
+      await cart("add", {});
       const data = { ...order, method, requestKey: randomUUID() };
       const created = await post("v1/checkout", data, cookie, 202);
+      assert.match(await get("/checkout", cookie), /Study guide/);
+      assert.match(await get(listing, cookie), /Resume KaCyberPay checkout/);
+      assert.doesNotMatch(
+        await get(listing + "&order=" + created.id, buyer),
+        /Resume KaCyberPay checkout/,
+      );
       assert.ok(created.url.startsWith("https://kacyberpay.com/pay/"));
       assert.deepEqual(requests().at(-1).allowedMethods, [expected]);
       assert.equal(requests().at(-1).reference, created.id);
@@ -190,6 +243,11 @@ export async function kacyberTest(
       provider("PAID");
       await callback(created.id, 204);
       await callback(created.id, 204);
+      assert.match(await get("/checkout", cookie), /Your cart is empty/);
+      assert.match(
+        await get(listing + "&order=" + created.id, cookie),
+        /Payment received/,
+      );
       assert.equal(
         one("SELECT count(*) n FROM ak_licenses WHERE order_id=?", created.id)
           .n,
@@ -528,8 +586,8 @@ export async function kacyberTest(
   const direct = "/l/" + product;
   const guest = "ak_device=" + randomUUID();
   const sale = { ...order, phone: "0771230057", requestKey: randomUUID() };
-  assert.match(await get(direct, guest), /Pay with KaCyberPay/);
-  assert.match(await get(direct, seller), /name="confirmOwnPurchase"/);
+  assert.match(await get(direct, guest), /Buy now/);
+  assert.match(await get(listing, seller), /name="confirmOwnPurchase"/);
   run("UPDATE ak_runtime SET setting='sandbox' WHERE name='mode'");
   assert.match(await get(direct, guest), /UGX checkout is paused across AKIBA/);
   run("UPDATE ak_runtime SET setting='live' WHERE name='mode'");

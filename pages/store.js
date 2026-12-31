@@ -4,6 +4,7 @@ import { StoreHead } from "../components/ShareHead";
 import { load } from "../lib/store";
 import Admin from "../components/admin/Layout";
 import Uganda from "../components/Uganda";
+import Checkout from "../components/Checkout";
 import Shop from "../components/Shop";
 import Business from "../components/Business";
 import Account from "../components/Account";
@@ -55,14 +56,9 @@ export default function Store(props) {
     "advanced",
     "password",
   ].includes(view);
-  const shop = [
-    "products",
-    "edit",
-    "create",
-    "checkout",
-    "library",
-    "wishlists",
-  ].includes(view);
+  const shop = ["products", "edit", "create", "library", "wishlists"].includes(
+    view,
+  );
   const Component = account ? Account : shop ? Shop : Business;
   const head = (
     <StoreHead
@@ -74,13 +70,15 @@ export default function Store(props) {
   );
   const content = props.drafts ? (
     <SellerHome {...props} />
+  ) : view === "checkout" ? (
+    <Checkout {...props} />
   ) : market || mobileMoney ? (
     <main className="ak-wrap">
       {mobileMoney ? <Uganda {...props} /> : <Marketplace {...props} />}
     </main>
   ) : (
     <div className="store ak-store">
-      <main className={view === "checkout" ? "ak-checkout" : undefined}>
+      <main>
         <Component {...props} />
       </main>
     </div>

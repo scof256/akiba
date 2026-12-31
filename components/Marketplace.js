@@ -1,4 +1,5 @@
 import { MarketplaceLinks, MobileNavigation } from "./MarketplaceNavigation";
+import CartForm from "./CartForm";
 import AccountMenu from "./AccountMenu";
 import { useCategories } from "./CategoryContext";
 import { useEffect, useState, useRef } from "react";
@@ -44,10 +45,24 @@ export function Brand() {
 export function Header({ user, view }) {
   const [count, setCount] = useState(0);
   useEffect(() => {
-    fetch("/cart_items_count")
-      .then((r) => r.json())
-      .then((d) => setCount(d.cart_items_count || 0))
-      .catch(() => {});
+    const refresh = () =>
+      fetch("/cart_items_count")
+        .then((r) => r.json())
+        .then((d) => setCount(d.cart_items_count || 0))
+        .catch(() => {});
+    refresh();
+    const restore = (event) => {
+      if (event.persisted) {
+        if (view === "checkout") location.reload();
+        else refresh();
+      }
+    };
+    window.addEventListener("akiba:cart", refresh);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("akiba:cart", refresh);
+      window.removeEventListener("pageshow", restore);
+    };
   }, [view, user]);
   const suspended = user?.vendorStatus === "suspended";
   const sellUrl = user
@@ -72,7 +87,7 @@ export function Header({ user, view }) {
               <ShoppingCart size={23} />
               {count > 0 && <span>{count}</span>}
             </a>
-            {!suspended && view !== "sell" && (
+            {!suspended && view !== "sell" && view !== "checkout" && (
               <a className="ak-cta" href={sellUrl}>
                 {user?.canSell ? <LayoutGrid size={18} /> : <Plus size={19} />}
                 {user?.canSell ? "Vendor dashboard" : "Start selling"}
@@ -636,14 +651,6 @@ function Detail({
             )}
           </div>
           <p>{item.description}</p>
-          {!item.sample && (
-            <a
-              className="ug-link ak-report"
-              href={"/support?report=product-" + item.id}
-            >
-              Report this product
-            </a>
-          )}
           {mobile ? (
             <MobileBuy
               {...{ item, mobile, user, wallet, mode, referrer, origin }}
@@ -653,9 +660,8 @@ function Detail({
               Edit product
             </a>
           ) : (
-            <form
-              method="post"
-              action={item.sample ? undefined : "/api/add"}
+            <CartForm
+              action={item.sample ? undefined : "add"}
               onSubmit={
                 item.sample
                   ? (e) => {
@@ -727,7 +733,15 @@ function Detail({
               >
                 {item.sample ? "Preview checkout" : "Add to cart"} · {price}
               </Button>
-            </form>
+            </CartForm>
+          )}
+          {!item.sample && (
+            <a
+              className="ug-link ak-report"
+              href={"/support?report=product-" + item.id}
+            >
+              Report this product
+            </a>
           )}
         </div>
       </div>

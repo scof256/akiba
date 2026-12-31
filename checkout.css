@@ -1,0 +1,736 @@
+/* Buyer flow. Keep payment controls and price alignment consistent in the Vault. */
+.buy-page,
+.buy-offer,
+.buy-pay,
+.buy-status {
+  --buy-edge: #dde4da;
+  --buy-muted: #53655e;
+  --buy-shadow: 0 2px 4px #123d2710, 0 10px 38px #15362005;
+  --buy-faint: #f2f8f3;
+  color: #14372b;
+  min-width: 0;
+  font-family: "DM Sans Variable", sans-serif;
+  overflow-wrap: anywhere;
+}
+.buy-page {
+  width: min(100% - 48px, 1000px);
+  margin: 30px auto clamp(64px, 10vw, 120px);
+  min-height: 56vh;
+}
+.buy-page :is(h1, h2, p),
+.buy-status :is(h2, p),
+.buy-pay p {
+  margin: 0;
+}
+.buy-back,
+.buy-text,
+.buy-remove,
+.buy-assurance,
+.buy-delivery,
+.buy-heading span,
+.buy-cart h2,
+.buy-wait {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.buy-back,
+.buy-text,
+.buy-remove {
+  display: inline-flex;
+  min-height: 38px;
+  font-weight: 700;
+  font-size: 14px;
+  color: #096343;
+  text-decoration: none;
+}
+.buy-back,
+.buy-remove {
+  color: var(--buy-muted);
+}
+.buy-back:hover,
+.buy-text:hover,
+.buy-info a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.buy-heading,
+.buy-row,
+.buy-total,
+.buy-package,
+.buy-controls,
+.buy-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.buy-heading {
+  margin: 6px 0 24px;
+  flex-wrap: wrap;
+}
+.akiba .buy-heading h1 {
+  font:
+    700 clamp(33px, 4vw, 46px)/1.07 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  color: #103f2e;
+}
+.buy-heading span,
+.buy-delivery,
+.buy-assurance,
+.buy-helper,
+.buy-guest,
+.buy-info small,
+.buy-package small,
+.buy-status small,
+.buy-offer > small {
+  font-size: 14px;
+  color: var(--buy-muted);
+  line-height: 1.45;
+  font-weight: 450;
+}
+.buy-heading span {
+  font-weight: 650;
+  color: #126343;
+}
+.buy-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.33fr) minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
+}
+.buy-grid > aside {
+  grid-area: 1/2;
+  min-width: 0;
+}
+.buy-side,
+.buy-summary,
+.buy-pay,
+.buy-usd,
+.buy-offer,
+.buy-status {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.buy-summary,
+.buy-card,
+.buy-package {
+  border-radius: 20px;
+  padding: clamp(20px, 3vw, 30px);
+  border: 1px solid var(--buy-edge);
+  background: white;
+  box-shadow: var(--buy-shadow);
+  min-width: 0;
+}
+.buy-summary {
+  background: linear-gradient(115deg, #fff7e7, #fffaf1);
+  border-color: #ecdfc6;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.buy-summary:before {
+  content: "";
+  position: absolute;
+  right: -48px;
+  top: -103px;
+  width: 188px;
+  height: 188px;
+  background: repeating-radial-gradient(
+    ellipse,
+    #c787341f 0 1.5px,
+    transparent 2px 10px
+  );
+  border-radius: 50%;
+  z-index: -1;
+}
+.akiba .buy-page h2,
+.buy-pay legend,
+.ug-stack .buy-pay legend {
+  font-size: 21px;
+  line-height: 1.22;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  margin: 0;
+  color: #103f2e;
+}
+.buy-item {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  min-width: 0;
+}
+.buy-info {
+  display: grid;
+  gap: 2px;
+  font-size: 17px;
+  line-height: 1.35;
+  min-width: 0;
+}
+.buy-info a {
+  font-weight: 750;
+  color: #102f25;
+}
+.buy-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #ece4cb;
+  color: #30644b;
+  border: 1px solid #243b2921;
+  width: 66px;
+  aspect-ratio: 0.9;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.buy-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.buy-total,
+.buy-row {
+  line-height: 1.3;
+  font-size: 15px;
+}
+.buy-row {
+  color: #415548;
+  align-items: flex-start;
+}
+.buy-row span:last-child {
+  flex: none;
+  font-weight: 650;
+}
+.buy-total {
+  border-top: 1px dashed #d8cbae;
+  padding-top: 18px;
+  font-weight: 650;
+  flex-wrap: wrap;
+}
+.buy-total b,
+.buy-package b {
+  font-size: clamp(21px, 2.5vw, 26px);
+  font-weight: 790;
+  letter-spacing: -0.045em;
+  color: #0a593d;
+  font-variant-numeric: tabular-nums;
+}
+.buy-delivery {
+  font-size: 13px;
+}
+.buy-delivery svg,
+.buy-heading svg,
+.buy-assurance svg {
+  color: #116348;
+  flex: none;
+}
+.buy-guest {
+  margin-top: 18px !important;
+  max-width: 550px;
+}
+.buy-assurance {
+  justify-content: center;
+  text-align: center;
+  font-size: 13px;
+}
+.buy-package {
+  gap: 16px;
+  padding: 17px 19px;
+  flex-wrap: wrap;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.buy-package > div {
+  flex: 1 1 45%;
+  min-width: 0;
+}
+.buy-package small,
+.buy-method small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+}
+.buy-actions {
+  display: grid;
+  grid-template-columns: 1.18fr 1fr;
+}
+.akiba .buy-primary,
+.akiba .buy-secondary,
+.buy-pay button.buy-primary,
+.buy-status button.buy-secondary {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 14px;
+  line-height: 1.3;
+  font-size: 16px;
+  letter-spacing: -0.015em;
+  font-weight: 720;
+  border: 1px solid #0b6345;
+  border-radius: 12px;
+  text-decoration: none;
+  background: #096343;
+  color: #fff;
+  transition: background 0.16s ease;
+}
+.akiba .buy-secondary,
+.buy-status button.buy-secondary {
+  background: white;
+  color: #0b6345;
+  border-color: #bdcfc5;
+}
+.akiba .buy-primary:hover {
+  background: #074a34;
+}
+.akiba .buy-secondary:hover {
+  background: #eff8f1;
+  border-color: #0b6345;
+}
+.akiba :is(.buy-page, .buy-pay, .buy-status, .buy-offer) button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.buy-offer {
+  gap: 13px;
+  margin: 20px 0 8px;
+}
+.buy-offer .ug-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--buy-edge);
+}
+.buy-offer a[href="/earn"] {
+  font-size: 14px;
+}
+.buy-offer .ug-check {
+  font-size: 14px;
+}
+.buy-pay fieldset {
+  min-width: 0;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.buy-methods {
+  display: grid;
+  gap: 9px;
+  margin-top: 17px;
+}
+.buy-pay .buy-method,
+.ug-stack .buy-pay label.buy-method {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: 13px;
+  border-radius: 13px;
+  padding: 12px 15px;
+  min-height: 60px;
+  border: 1px solid var(--buy-edge);
+  font-size: 16px;
+  line-height: 1.2;
+  color: #1b382e;
+  font-weight: 660;
+  cursor: pointer;
+  background: white;
+  margin: 0;
+}
+.buy-method input {
+  order: 3;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  accent-color: #096343;
+  margin-left: auto;
+}
+.buy-pay .buy-method:has(input:checked),
+.ug-stack .buy-pay .buy-method:has(input:checked) {
+  background: var(--buy-faint);
+  box-shadow: inset 0 0 0 0.6px #096343;
+  border-color: #096343;
+}
+.buy-method:focus-within {
+  outline: 2px solid #dc8629;
+  outline-offset: 2px;
+}
+.buy-method input:focus-visible {
+  outline: 0;
+}
+.buy-method small {
+  font-weight: 480;
+  color: var(--buy-muted);
+}
+.buy-mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 32px;
+  border-radius: 7px;
+  background: #e6efeb;
+  color: #13553f;
+  flex: none;
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: -0.04em;
+}
+.buy-mark.buy-logo-airtel {
+  background: #d91b2c;
+  color: white;
+  font-size: 15px;
+  font-weight: 750;
+}
+.buy-mark.buy-logo-mtn {
+  background: #ffcf08;
+  color: #172224;
+}
+.buy-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 14px;
+}
+.buy-fields label,
+.buy-usd label,
+.ug-stack .buy-pay .buy-fields label {
+  display: grid;
+  gap: 6px;
+  font-weight: 660;
+  font-size: 15px;
+  margin: 0;
+}
+.buy-fields :is(input, select),
+.buy-usd input,
+.buy-coupon input {
+  background: white;
+  border: 1px solid #cad6ce;
+  border-radius: 10px;
+  height: 48px;
+  min-width: 0;
+  width: 100%;
+  padding: 0 13px;
+  font-weight: 450;
+  font-size: 16px;
+  color: #112f23;
+}
+.buy-fields input:focus-visible,
+.buy-usd input:focus-visible,
+.buy-coupon input:focus-visible {
+  border-color: #096343;
+  outline: 3px solid #14754a22;
+  outline-offset: 0;
+}
+.buy-fields input::placeholder,
+.buy-usd input::placeholder {
+  color: #758178;
+}
+.buy-pay .buy-helper {
+  margin-top: -7px;
+}
+.buy-confirm,
+.ug-stack .buy-pay label.buy-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 490;
+  background: #fff4dc;
+  color: #604219;
+  cursor: pointer;
+}
+.buy-confirm input {
+  accent-color: #096343;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  flex: none;
+}
+.buy-error {
+  background: #fff0e9;
+  color: #8a341a;
+  padding: 12px;
+  border-radius: 9px;
+  font-size: 14px;
+  grid-column: 1/-1;
+  flex-basis: 100%;
+  margin-top: 6px;
+}
+.buy-error .ug-error {
+  padding: 0;
+  margin: 0;
+  background: none;
+}
+.buy-status {
+  gap: 15px;
+  text-align: center;
+  justify-items: center;
+  outline: 0;
+  padding: 10px 0;
+}
+.buy-state-icon {
+  display: grid;
+  place-items: center;
+  height: 68px;
+  width: 68px;
+  border-radius: 50%;
+  color: #096343;
+  background: #e4f4e9;
+}
+.is-failed .buy-state-icon {
+  color: #983812;
+  background: #ffede0;
+}
+.buy-status [role="status"] {
+  display: grid;
+  gap: 10px;
+}
+.buy-status [role="status"] p,
+.buy-status [role="status"] strong {
+  font-size: 15px;
+}
+.buy-status [role="status"] p {
+  color: var(--buy-muted);
+  max-width: 44ch;
+}
+.buy-status [role="status"] h2 {
+  font-size: 24px;
+}
+.buy-wait {
+  color: #116443;
+  font-size: 14px;
+  font-weight: 650;
+}
+.buy-wait i {
+  display: block;
+  border: 2px solid #a9cbbc;
+  border-top-color: #075e42;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .buy-wait i {
+    animation: buy-wait 1.25s linear infinite;
+  }
+}
+@keyframes buy-wait {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ug-card[id^="order-"] {
+  scroll-margin-block: 90px;
+}
+.ug-card[id^="order-"]:target {
+  box-shadow: 0 0 0 2px #1d805b;
+}
+.buy-cart .buy-card h2 svg {
+  color: #126347;
+}
+.buy-cart .buy-card > .buy-helper {
+  margin-top: 10px;
+}
+.buy-line {
+  padding: 22px 0 12px;
+  border-top: 1px solid var(--buy-edge);
+  margin-top: 14px;
+}
+.buy-line:last-child {
+  padding-bottom: 0;
+}
+.buy-line .buy-thumb {
+  width: 78px;
+}
+.buy-line b {
+  margin-top: 6px;
+  color: #085c41;
+  font-size: 17px;
+}
+.buy-controls,
+.buy-quantity,
+.buy-coupon form,
+.buy-coupon summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.buy-controls {
+  margin-top: 12px;
+  justify-content: flex-start;
+}
+.buy-controls > .buy-text {
+  margin-left: auto;
+}
+.buy-quantity > div {
+  display: flex;
+  border: 1px solid var(--buy-edge);
+  border-radius: 9px;
+}
+.buy-quantity :is(button, input) {
+  display: grid;
+  place-items: center;
+  min-width: 38px;
+  min-height: 40px;
+}
+.buy-quantity input {
+  appearance: textfield;
+  text-align: center;
+  width: 40px;
+}
+.buy-quantity input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.buy-remove {
+  font-weight: 600;
+  min-height: 40px;
+}
+.buy-remove:hover {
+  color: #913218;
+}
+.buy-coupon summary {
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 640;
+  min-height: 38px;
+}
+.buy-coupon summary svg:last-child {
+  margin-left: auto;
+}
+.buy-coupon[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.buy-coupon form {
+  margin-top: 8px;
+  gap: 6px;
+}
+.buy-coupon form input {
+  flex: 1;
+}
+.buy-coupon form .buy-secondary {
+  width: auto;
+  min-height: 46px;
+  font-size: 14px;
+}
+.buy-usd {
+  gap: 10px;
+}
+.buy-saving,
+.buy-info .buy-saving {
+  color: #096343;
+}
+.buy-page form[aria-busy="true"] button,
+.buy-offer form[aria-busy="true"] button {
+  opacity: 0.6;
+  pointer-events: none;
+}
+@media (min-width: 850px) {
+  .buy-grid > aside {
+    position: sticky;
+    top: 22px;
+  }
+}
+@media (max-width: 849px) {
+  .buy-page {
+    width: min(100% - 32px, 570px);
+    margin-block: 14px 54px;
+  }
+  .buy-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .buy-grid > aside {
+    grid-area: auto;
+  }
+  .buy-heading {
+    margin: 4px 0 18px;
+  }
+  .buy-summary,
+  .buy-card {
+    padding: 18px;
+    border-radius: 16px;
+  }
+  .buy-summary {
+    gap: 13px;
+  }
+  .buy-thumb,
+  .buy-line .buy-thumb {
+    width: 56px;
+  }
+  .buy-total {
+    padding-top: 12px;
+  }
+  .buy-page .buy-summary > h2 {
+    font-size: 17px;
+  }
+  .buy-item {
+    gap: 12px;
+  }
+  .buy-pay {
+    gap: 16px;
+  }
+  .buy-methods {
+    margin-top: 13px;
+  }
+  .buy-pay .buy-method {
+    padding: 10px 12px;
+  }
+  .buy-heading span {
+    font-size: 13px;
+  }
+  .buy-guest {
+    font-size: 13px;
+  }
+}
+@media (max-width: 455px) {
+  .buy-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .buy-page:not(:has(.buy-cart)) .buy-summary > h2 {
+    display: none;
+  }
+  .buy-page:not(:has(.buy-cart)) .buy-summary .buy-delivery {
+    margin-top: -9px;
+  }
+  .buy-heading span {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .buy-heading h1 {
+    font-size: 30px;
+  }
+  .buy-package {
+    gap: 10px;
+  }
+  .buy-package b {
+    font-size: 20px;
+  }
+  .buy-actions {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+  .buy-actions :is(.buy-primary, .buy-secondary) {
+    font-size: 15px;
+    gap: 6px;
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 359px) {
+  .buy-heading span {
+    display: none;
+  }
+  .buy-summary,
+  .buy-card {
+    padding: 15px;
+  }
+  .buy-page {
+    width: calc(100% - 24px);
+  }
+  .buy-package {
+    padding: 14px;
+  }
+}

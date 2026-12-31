@@ -87,8 +87,9 @@ export default {
           source: "/products/:id/edit/:tab*",
           destination: "/store?view=edit&id=:id",
         },
+        { source: "/l/:id", destination: "/store?view=product&id=:id" },
         {
-          source: "/l/:id/:code?",
+          source: "/l/:id/:code",
           destination: "/store?view=product&id=:id&code=:code",
         },
         {

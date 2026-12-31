@@ -286,7 +286,7 @@ export function EventDetail({
                     Pay within 10 minutes or before the event ends, whichever
                     comes first.{" "}
                     {hosted
-                      ? "Choose your payment method on KaCyberPay."
+                      ? "Choose Mobile Money or debit card on KaCyberPay."
                       : "Only enter your PIN on your phone."}
                   </small>
                 </>

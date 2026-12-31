@@ -8,6 +8,7 @@ export async function kacyberTest(
   t,
   { base, dir, signIn, secret, account, get },
   sandbox = false,
+  onlineOnly = false,
 ) {
   const origin = "https://akiba.example.org";
   const file = join(dir, "test.sqlite");
@@ -143,12 +144,63 @@ export async function kacyberTest(
   assert.match(settings, sandbox ? /Sandbox/ : /Live configuration/);
   assert.doesNotMatch(settings, /test-only-credential|test-app/);
   assert.ok(!settings.includes(secret));
+  if (onlineOnly) run("DELETE FROM ak_wallets WHERE member=?", owner);
   const html = await get("/l/" + product, cookie);
   assert.match(html, /KaCyberPay/);
   assert.doesNotMatch(html, /test-only-credential|name="network"/);
   assert.match(html, /MTN Mobile Money/);
   assert.match(html, /Airtel Money/);
   assert.match(html, /Visa or Mastercard/);
+  assert.match(html, /Debit card/);
+  assert.doesNotMatch(
+    html,
+    /card or wallet|value="hosted"|Link a wallet to receive/,
+  );
+  if (onlineOnly) {
+    const listing = "/l/" + product;
+    const preview = await get(listing, seller);
+    assert.match(preview, /Buyer checkout preview/);
+    assert.match(preview, /Debit card/);
+    assert.match(preview, /MTN Mobile Money or Airtel Money/);
+    assert.doesNotMatch(preview, /name="phone"|Link a wallet|Continue to pay/);
+    await post("v1/checkout", { ...order, method: "hosted_card" }, seller, 400);
+    await post("v1/checkout", { ...order, method: "wallet" }, cookie, 400);
+    await post("v1/checkout", { ...order, method: "card" }, cookie, 400);
+    for (const [method, expected] of [
+      ["hosted_momo", "MOBILEMONEY"],
+      ["hosted_card", "CARD"],
+    ]) {
+      assert.ok(html.includes('value="' + method + '"'));
+      const data = { ...order, method, requestKey: randomUUID() };
+      const created = await post("v1/checkout", data, cookie, 202);
+      assert.ok(created.url.startsWith("https://kacyberpay.com/pay/"));
+      assert.deepEqual(requests().at(-1).allowedMethods, [expected]);
+      assert.equal(requests().at(-1).reference, created.id);
+      assert.deepEqual(await post("v1/checkout", data, cookie, 202), created);
+      await post("v1/checkout", { ...data, method: "hosted" }, cookie, 409);
+      assert.equal(
+        one("SELECT count(*) n FROM ak_licenses WHERE order_id=?", created.id)
+          .n,
+        0,
+      );
+      provider("PAID");
+      await callback(created.id, 204);
+      await callback(created.id, 204);
+      assert.equal(
+        one("SELECT count(*) n FROM ak_licenses WHERE order_id=?", created.id)
+          .n,
+        1,
+      );
+      assert.equal(
+        one("SELECT status FROM ak_transfers WHERE order_id=?", created.id)
+          .status,
+        "held",
+      );
+      provider("OPEN");
+    }
+    assert.equal(requests().length, 2);
+    return;
+  }
   const directTests = async () => {
     const status = async (id, identity) =>
       (
@@ -302,7 +354,7 @@ export async function kacyberTest(
     amount: 15000,
     title: "AKIBA purchase",
     customer: { phone: "256771230002" },
-    allowedMethods: ["MOBILEMONEY", "CARD", "KACYBERPAY"],
+    allowedMethods: ["MOBILEMONEY", "CARD"],
     successUrl: origin + "/vault",
     callbackUrl: origin + "/api/v1/webhooks/kacyber",
     cancelUrl: origin + "/vault?payment=closed",
@@ -399,8 +451,19 @@ export async function kacyberTest(
   const guest = "ak_device=" + randomUUID();
   const sale = { ...order, phone: "0771230057", requestKey: randomUUID() };
   assert.match(await get(direct, guest), /Pay with KaCyberPay/);
+  assert.match(await get(direct, seller), /Buyer checkout preview/);
+  run("UPDATE ak_runtime SET setting='sandbox' WHERE name='mode'");
+  assert.match(await get(direct, guest), /UGX checkout is paused across AKIBA/);
+  run("UPDATE ak_runtime SET setting='live' WHERE name='mode'");
+  run("INSERT INTO ak_runtime VALUES(?, '1')", "hold:products:" + product);
+  assert.match(await get(direct, guest), /Checkout is paused for this listing/);
+  run("DELETE FROM ak_runtime WHERE name=?", "hold:products:" + product);
   run("INSERT INTO ak_runtime VALUES(?, '1')", "hold:vendors:" + owner);
-  assert.match(await get(direct, guest), /Checkout is paused/);
+  assert.match(await get(direct, guest), /Checkout is paused for this listing/);
+  assert.doesNotMatch(
+    await get(direct, seller),
+    /Link wallet to accept payments/,
+  );
   await post("v1/checkout", sale, guest, 400);
   run("DELETE FROM ak_runtime WHERE name=?", "hold:vendors:" + owner);
   run(
@@ -467,6 +530,7 @@ export async function kacyberTest(
     buyer,
   );
   assert.ok(ticket.url);
+  assert.deepEqual(requests().at(-1).allowedMethods, ["MOBILEMONEY", "CARD"]);
   assert.equal(
     requests().at(-1).successUrl,
     origin + "/events/tickets/" + ticket.id,
@@ -516,6 +580,7 @@ export async function kacyberTest(
     seller,
   );
   assert.ok(premium.url);
+  assert.deepEqual(requests().at(-1).allowedMethods, ["MOBILEMONEY", "CARD"]);
   assert.equal(requests().at(-1).successUrl, origin + "/premium");
   assert.equal(
     (await post("v1/premium", { id: premium.id, action: "status" }, seller))

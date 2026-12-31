@@ -14,6 +14,7 @@ import { manageCard, savePackage, subscribe } from "../../../lib/promotions";
 import { manageCategory } from "../../../lib/category-admin";
 import { storeKey } from "../../../lib/categories";
 import { review, importStatements } from "../../../lib/review";
+import { cartId } from "../../../lib/catalog";
 import { member, query, transaction } from "../../../lib/db";
 import { device, getOrder, checkMode } from "../../../lib/vault";
 import { authKit } from "../../../lib/workos";
@@ -291,7 +292,12 @@ export default async function handler(req, res) {
     }
     if (action === "checkout") {
       await checkMode();
-      const order = await createOrder({ user, browser, body });
+      const order = await createOrder({
+        user,
+        browser,
+        body,
+        cart: cartId(req, null, user),
+      });
       return res
         .status(202)
         .json(

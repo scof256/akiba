@@ -1,3 +1,4 @@
+import CartForm from "./CartForm";
 import { can } from "../lib/permissions";
 import { EmptyCollection } from "./PageIntro";
 import { productFile } from "../lib/product-file.mjs";
@@ -5,6 +6,12 @@ import { storeKey } from "../lib/categories";
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@openuidev/react-ui/Button";
 import {
+  ShoppingCart,
+  Smartphone,
+  CreditCard,
+  RefreshCw,
+  CircleCheck,
+  CircleX,
   Copy,
   MessageCircle,
   ShieldCheck,
@@ -24,6 +31,8 @@ import {
   depositFor,
   split,
   sharePath,
+  purchasePath,
+  masked,
   chunkBytes,
 } from "../lib/uganda";
 
@@ -540,16 +549,36 @@ export function ResumeCheckout({ id, amount }) {
     </>
   );
 }
-function Pending({ id, mode, network, amount, method }) {
-  const hosted = network === "kacyber";
-  const [failed, setFailed] = useState(false);
-  const [message, setMessage] = useState(
-    hosted && !mobileMethod(method)
-      ? "Waiting for KaCyberPay to confirm your payment."
-      : "Approve the request on your handset. Never enter your Mobile Money PIN on AKIBA.",
-  );
+function Pending({
+  id,
+  mode,
+  network,
+  amount,
+  method,
+  number,
+  status,
+  receipt = false,
+  onRetry,
+  product,
+}) {
+  const hosted = network === "kacyber" && !mobileMethod(method);
+  const [state, setState] = useState(status || "pending");
+  const [warning, warn] = useState("");
+  const [round, recheck] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const [paused, pause] = useState(false);
   const { run, error, busy } = useAction();
+  const panel = useRef(null);
+  const failed = state === "failed";
+  const completed = state === "paid" || state === "test_completed";
+  const test = state === "test_completed";
   useEffect(() => {
+    if (receipt) panel.current?.focus();
+    if (state === "paid") window.dispatchEvent(new Event("akiba:cart"));
+  }, [receipt, state]);
+  useEffect(() => {
+    if (state !== "pending") return;
+    pause(false);
     let stopped = false,
       timer,
       tries = 0;
@@ -557,62 +586,151 @@ function Pending({ id, mode, network, amount, method }) {
       try {
         const result = await api("status?id=" + id);
         if (stopped) return;
-        if (result.status === "paid" || result.status === "test_completed") {
-          location.assign("/vault");
+        if (["paid", "test_completed", "failed"].includes(result.status)) {
+          setState(result.status);
+          if (!receipt && result.status !== "failed") location.reload();
           return;
         }
-        if (result.status === "failed") {
-          setFailed(true);
-          setMessage("Payment failed. Return to the product to try again.");
-          return;
-        }
+        warn("");
       } catch {
         if (!stopped)
-          setMessage("Unable to verify yet. We’ll check again shortly.");
+          warn(
+            "We couldn’t reach the payment service. We’ll check again shortly.",
+          );
+      } finally {
+        if (!stopped) setChecking(false);
       }
       if (stopped) return;
-      if (++tries < 60) timer = setTimeout(poll, 2000);
-      else
-        setMessage(
-          "Still waiting for confirmation. Check your vault before starting another payment.",
+      if (++tries < 48) timer = setTimeout(poll, tries < 12 ? 2500 : 6000);
+      else {
+        pause(true);
+        warn(
+          "Confirmation is taking longer than usual. Check your Vault before paying again.",
         );
+      }
     }
-    timer = setTimeout(poll, 2000);
+    timer = setTimeout(poll, round ? 0 : 2000);
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, state, round, receipt]);
+  const Icon = completed
+    ? CircleCheck
+    : failed
+      ? CircleX
+      : hosted
+        ? CreditCard
+        : Smartphone;
   return (
-    <div className="ug-stack ug-note">
-      <span role="status">{message}</span>
-      {hosted && !mobileMethod(method) && !failed && (
-        <ResumeCheckout id={id} amount={amount} />
+    <section
+      ref={panel}
+      tabIndex={-1}
+      className={
+        "buy-status " +
+        (failed ? "is-failed" : completed ? "is-paid" : "is-waiting")
+      }
+    >
+      <span className="buy-state-icon">
+        <Icon size={30} />
+      </span>
+      <div role="status">
+        <h2>
+          {test
+            ? "Test payment complete"
+            : completed
+              ? "Payment received"
+              : failed
+                ? "Payment unsuccessful"
+                : hosted
+                  ? "Waiting for confirmation"
+                  : "Approve on your phone"}
+        </h2>
+        <strong>
+          {ugx(amount)}
+          {checkoutLabels[method] ? " · " + checkoutLabels[method] : ""}
+        </strong>
+        <p>
+          {test
+            ? "This was a sandbox payment. No access or earnings were issued."
+            : completed
+              ? "Your purchase is ready in your Vault."
+              : failed
+                ? "The provider did not confirm this payment. Check your details or choose another payment method."
+                : hosted
+                  ? "If you closed KaCyberPay, resume your payment below. This page updates automatically."
+                  : `Check the prompt${number ? " on " + number : ""}. Review the amount and any network fees. Enter your PIN only on your phone’s payment prompt.`}
+        </p>
+      </div>
+      {!completed && !failed && (
+        <>
+          {!paused && (
+            <div className="buy-wait">
+              <i />
+              Checking payment automatically
+            </div>
+          )}
+          {warning && <div role="status">{warning}</div>}
+          {hosted && <ResumeCheckout id={id} amount={amount} />}
+          <button
+            className="buy-secondary"
+            disabled={checking}
+            type="button"
+            onClick={() => {
+              setChecking(true);
+              recheck((r) => r + 1);
+            }}
+          >
+            <RefreshCw size={16} />
+            {checking ? "Checking…" : "Check payment status"}
+          </button>
+          {mode === "local" && (
+            <div className="ug-row">
+              {[true, false].map((approve) => (
+                <button
+                  type="button"
+                  key={String(approve)}
+                  className="ug-link"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const result = await api("simulate?id=" + id, {
+                        approve,
+                      });
+                      if (receipt) setState(result.status);
+                      else location.reload();
+                    })
+                  }
+                >
+                  Simulate {approve ? "approval" : "decline"}
+                </button>
+              ))}
+            </div>
+          )}
+          {error}
+        </>
       )}
-      {mode === "local" && (
-        <div className="ug-row">
-          {[true, false].map((approve) => (
-            <button
-              key={String(approve)}
-              className="ug-link"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  await api("simulate?id=" + id, { approve });
-                  location.assign("/vault");
-                })
-              }
-            >
-              Simulate {approve ? "approval" : "decline"}
-            </button>
-          ))}
-        </div>
+      {failed &&
+        (onRetry ? (
+          <button className="buy-primary" type="button" onClick={onRetry}>
+            Try again
+          </button>
+        ) : product ? (
+          <a className="buy-secondary" href={"/l/" + product}>
+            Return to product
+          </a>
+        ) : null)}
+      {receipt && (
+        <a
+          className={completed ? "buy-primary" : "buy-text"}
+          href={"/vault#order-" + id}
+        >
+          {completed ? "Open my Vault" : "Check my vault"}{" "}
+          <ArrowRight size={16} />
+        </a>
       )}
-      {error}
-      <a href="/vault" className="ug-link">
-        Check my vault
-      </a>
-    </div>
+      <small>Order reference · {id.slice(0, 8).toUpperCase()}</small>
+    </section>
   );
 }
 const checkoutLabels = {
@@ -622,7 +740,7 @@ const checkoutLabels = {
   hosted_card: "Debit card",
   card: "Debit card",
 };
-function Pay({
+export function Pay({
   product,
   tier,
   amount,
@@ -633,44 +751,95 @@ function Pay({
   hosted,
   methods = [],
   ownProduct = false,
+  previous,
+  onStage,
 }) {
   const choices = hosted ? checkoutChoices(methods) : [];
-  const [method, setMethod] = useState(choices[0]);
+  const [method, setMethod] = useState(
+    choices.includes(previous?.method) ? previous.method : choices[0],
+  );
   const card = method === "card" || method === "hosted_card";
-  const [pending, start] = useState(null),
-    key = useRef(null);
+  const [pending, start] = useState(previous);
+  // Only keep these in memory for a retry on this page.
+  const details = useRef({});
+  const key = useRef(null);
+  const submitting = useRef(false);
   const { run, error, busy } = useAction();
-  if (pending) return <Pending {...pending} />;
+  const alert = useRef(null);
+  useEffect(() => {
+    if (error) alert.current?.focus();
+  }, [!!error]);
+  if (pending)
+    return (
+      <Pending
+        {...pending}
+        receipt={!!onStage}
+        onRetry={() => {
+          key.current = null;
+          start(null);
+          onStage?.("form");
+          if (onStage) {
+            const url = new URL(location.href);
+            url.searchParams.delete("order");
+            history.replaceState(history.state, "", url);
+          }
+        }}
+      />
+    );
   function pay(e) {
     e.preventDefault();
+    if (submitting.current || busy) return;
     const data = Object.fromEntries(new FormData(e.currentTarget));
+    const phone = phoneNumber(data.phone);
     run(async () => {
-      if (!parent) {
-        const issue = collectionError(
-          method,
-          phoneNumber(data.phone),
-          amount,
-          data.name,
-        );
-        if (issue) throw Error(issue);
-      }
+      const issue =
+        !parent && collectionError(method, phone, amount, data.name);
+      if (issue) throw Error(issue);
+      if (!phone)
+        throw Error("Enter a Ugandan mobile number, such as 0771 234 567.");
+      if (!parent && !data.name.trim()) throw Error("Enter your name.");
       key.current ||= crypto.randomUUID();
-      const result = await api("checkout", {
-        ...data,
-        product,
-        tier,
-        amount,
-        deposit,
-        parent,
-        ref: referrer,
-        requestKey: key.current,
-      });
-      if (result.url) return location.assign(result.url);
-      start({ ...result, amount, network: hosted ? "kacyber" : data.network });
+      submitting.current = true;
+      onStage?.("submitting");
+      try {
+        const result = await api("checkout", {
+          ...data,
+          product,
+          tier,
+          amount,
+          deposit,
+          parent,
+          ref: referrer,
+          requestKey: key.current,
+        });
+        if (onStage) {
+          const url = new URL(location.href);
+          url.searchParams.set("order", result.id);
+          history.replaceState(history.state, "", url);
+        }
+        details.current = {
+          name: data.name,
+          phone: data.phone,
+          network: data.network,
+        };
+        start({
+          ...result,
+          amount,
+          number: masked(phone),
+          network: hosted ? "kacyber" : data.network,
+        });
+        onStage?.("payment");
+        if (result.url) location.assign(result.url);
+      } catch (e) {
+        onStage?.("form");
+        throw e;
+      } finally {
+        submitting.current = false;
+      }
     });
   }
   return (
-    <form onSubmit={pay} className="ug-stack">
+    <form onSubmit={pay} className="buy-pay" aria-busy={busy} method="post">
       <Mode mode={mode} />
       {hosted && mode === "sandbox" && (
         <strong>Test only. No product access or seller earnings.</strong>
@@ -678,48 +847,96 @@ function Pay({
       {hosted && (
         <fieldset disabled={busy}>
           <legend>Payment method</legend>
-          {choices.map((value) => (
-            <label className="ak-option" key={value}>
-              <input
-                type="radio"
-                name="method"
-                value={value}
-                checked={method === value}
-                onChange={() => setMethod(value)}
-              />
-              <span>
-                {checkoutLabels[value]}
-                {value === "hosted_momo" && (
-                  <small>MTN Mobile Money or Airtel Money</small>
-                )}
-                {(value === "card" || value === "hosted_card") && (
-                  <small>Visa or Mastercard</small>
-                )}
-              </span>
-            </label>
-          ))}
+          <div className="buy-methods">
+            {choices.map((value) => {
+              const debit = value === "card" || value === "hosted_card";
+              return (
+                <label className="buy-method" key={value}>
+                  <input
+                    type="radio"
+                    name="method"
+                    value={value}
+                    checked={method === value}
+                    onChange={() => setMethod(value)}
+                  />
+                  <span
+                    className={"buy-mark buy-logo-" + value}
+                    aria-hidden="true"
+                  >
+                    {debit ? (
+                      <CreditCard size={22} />
+                    ) : value === "hosted_momo" ? (
+                      <Smartphone size={20} />
+                    ) : value === "mtn" ? (
+                      "MTN"
+                    ) : (
+                      "airtel"
+                    )}
+                  </span>
+                  <span>
+                    {checkoutLabels[value]}
+                    {debit && <small>Visa or Mastercard</small>}
+                    {value === "hosted_momo" && (
+                      <small>MTN Mobile Money or Airtel Money</small>
+                    )}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
         </fieldset>
       )}
-      {!parent && (
+      <div className="buy-fields">
+        {!parent && (
+          <label>
+            Name
+            <input
+              name="name"
+              required
+              maxLength={80}
+              defaultValue={details.current.name}
+              placeholder="Your name"
+              autoComplete="name"
+              readOnly={busy}
+            />
+          </label>
+        )}
         <label>
-          Full name on your license
-          <input name="name" required maxLength={80} autoComplete="name" />
+          {card ? "Contact number" : "Mobile number"}
+          <input
+            name="phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            required
+            defaultValue={details.current.phone}
+            placeholder={method === "airtel" ? "0751 234 567" : "0771 234 567"}
+            readOnly={busy}
+          />
         </label>
-      )}
-      <Phone
-        hosted={hosted}
-        label={card ? "Contact number" : "Mobile number"}
-      />
-      <small>
+        {!hosted && (
+          <label>
+            Network
+            <select name="network" defaultValue={details.current.network}>
+              {Object.entries(networks).map(([value, name]) => (
+                <option value={value} key={value}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      <p className="buy-helper">
         {parent && "Use your original phone number. "}
         {card
-          ? "Enter your debit card details on KaCyberPay’s secure page."
+          ? "Enter your card details on KaCyberPay’s secure page."
           : method === "hosted_momo"
-            ? "Choose MTN or Airtel on KaCyberPay, then approve the request on your phone."
-            : "Approve the request on your phone. Never enter your PIN here."}
-      </small>
+            ? "Choose MTN or Airtel on KaCyberPay. Review any network fees on your phone before approving."
+            : "Review any network fees on your phone before approving. Never enter your PIN here."}
+      </p>
       {ownProduct && (
-        <label className="ug-check ug-note" key={method}>
+        <label className="buy-confirm" key={method + ":" + amount}>
           <input
             type="checkbox"
             name="confirmOwnPurchase"
@@ -733,13 +950,25 @@ function Pay({
           </span>
         </label>
       )}
-      {error}
-      <Button type="submit" disabled={busy || mode === "disabled"}>
+      {error && (
+        <div className="buy-error" ref={alert} tabIndex={-1}>
+          {error}
+        </div>
+      )}
+      <button
+        className="buy-primary"
+        type="submit"
+        disabled={busy || mode === "disabled"}
+      >
+        <LockKeyhole size={17} />
         {busy
           ? "Requesting payment…"
           : (hosted && !mobileMethod(method) ? "Continue to pay " : "Pay ") +
             ugx(amount)}
-      </Button>
+      </button>
+      {hosted && (
+        <small className="buy-assurance">Secure payment by KaCyberPay</small>
+      )}
     </form>
   );
 }
@@ -802,10 +1031,8 @@ export function MobileBuy({
   user,
   origin,
 }) {
-  const [index, select] = useState(0),
-    [partial, change] = useState(false);
+  const [index, select] = useState(0);
   const { tier, amount } = mobile.tiers[index];
-  const ownProduct = user?.id === item.owner;
   const canRefer =
     mobile.referrals && wallet && !wallet.suspended && user.id !== item.owner;
   const [refer, toggle] = useState(false);
@@ -829,56 +1056,60 @@ export function MobileBuy({
     );
   const path = listingPath + (canRefer && refer ? "?ref=" + wallet.handle : "");
   return (
-    <div className="ug-stack">
-      <fieldset>
-        <legend>
-          {mobile.tiers.length > 1
-            ? "Choose a package"
-            : mobile.hosted
-              ? "Pay with KaCyberPay"
-              : "Pay with Mobile Money"}
-        </legend>
-        {mobile.tiers.map((t, i) => (
-          <label key={t.tier} className="ak-option">
-            <input
-              type="radio"
-              name="tier"
-              checked={index === i}
-              onChange={() => {
-                select(i);
-                change(false);
-              }}
-            />
-            <span>
-              {t.tier}
-              <small>{t.terms}</small>
-            </span>
-            <strong>{ugx(t.amount)}</strong>
-          </label>
-        ))}
-        {tier !== "Basic" && mobile.site && <small>{mobile.site}</small>}
-      </fieldset>
-      {!!mobile.installments && tier === "Premium" && (
-        <label className="ug-check">
-          <input
-            type="checkbox"
-            checked={partial}
-            onChange={(e) => change(e.target.checked)}
-          />
-          Pay 30% for the first plan page today. Pay{" "}
-          {ugx(amount - depositFor(amount))} later for the complete package.
-        </label>
+    <div className="buy-offer">
+      {mobile.tiers.length === 1 ? (
+        <div className="buy-package">
+          <div>
+            <strong>{tier}</strong>
+            <small>{mobile.tiers[0].terms}</small>
+          </div>
+          <b>{ugx(amount)}</b>
+        </div>
+      ) : (
+        <fieldset>
+          <legend>Choose a package</legend>
+          {mobile.tiers.map((t, i) => (
+            <label key={t.tier} className="ak-option">
+              <input
+                type="radio"
+                name="tier"
+                checked={index === i}
+                onChange={() => select(i)}
+              />
+              <span>
+                {t.tier}
+                <small>{t.terms}</small>
+              </span>
+              <strong>{ugx(t.amount)}</strong>
+            </label>
+          ))}
+          {tier !== "Basic" && mobile.site && <small>{mobile.site}</small>}
+        </fieldset>
       )}
-      <Pay
-        key={[item.id, tier, amount, partial, ownProduct, mode].join(":")}
-        ownProduct={ownProduct}
-        hosted={mobile.hosted}
-        methods={mobile.methods}
-        {...{ tier, mode, referrer }}
-        amount={partial ? depositFor(amount) : amount}
-        deposit={partial}
-        product={item.id}
-      />
+      <div className="buy-actions">
+        <a className="buy-primary" href={purchasePath(item.id, tier, referrer)}>
+          Buy now <ArrowRight size={18} />
+        </a>
+        <CartForm
+          action="add"
+          fields={{ id: item.id, variant: tier, ref: referrer }}
+        >
+          <button className="buy-secondary" type="submit">
+            <ShoppingCart size={18} />
+            Add to cart
+          </button>
+        </CartForm>
+      </div>
+      <div className="buy-assurance">
+        <LockKeyhole size={15} />
+        {mobile.hosted ? "Mobile Money or debit card" : "Mobile Money"} ·
+        Delivery to Vault
+      </div>
+      {mobile.installments && tier === "Premium" ? (
+        <small>
+          Pay in full or start with {ugx(depositFor(amount))} at checkout.
+        </small>
+      ) : null}
       {canRefer ? (
         <label className="ug-check">
           <input
@@ -906,7 +1137,7 @@ function Purchase({ order: o, hosted, methods }) {
   const url = "/api/v1/file?id=" + o.id,
     deposit = o.stage === "deposit";
   return (
-    <article className="ug-card ug-stack">
+    <article id={"order-" + o.id} className="ug-card ug-stack">
       <div className="ug-row">
         <h3>
           <a href={"/l/" + o.product}>{o.title}</a>

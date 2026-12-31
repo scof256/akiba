@@ -9,8 +9,15 @@ import { query, member, digest, guest } from "../../lib/db";
 
 export default async function handler(req, res) {
   const { action } = req.query;
-  const fail = (msg, status = 400) => res.status(status).send(msg);
-  const go = (url) => res.redirect(303, url);
+  const cartResponse =
+    req.headers["x-akiba-cart"] === "1" &&
+    ["add", "remove", "quantity", "coupon", "buy", "pay"].includes(action);
+  const fail = (msg, status = 400) =>
+    cartResponse
+      ? res.status(status).json({ error: msg })
+      : res.status(status).send(msg);
+  const go = (url) =>
+    cartResponse ? res.json({ destination: url }) : res.redirect(303, url);
   if (action !== "complete") {
     if (req.method !== "POST") return fail("POST required", 405);
     if (

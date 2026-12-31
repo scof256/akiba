@@ -781,6 +781,8 @@ test("Public pages, seller, private delivery and buyer", async (t) => {
     product.cover,
   );
   await t.test("Guest login keeps a direct checkout item", async () => {
+    assert.equal(props(await get("/l/" + id)).code, "");
+    assert.equal(props(await get("/l/" + id + "/SAVE20")).code, "SAVE20");
     const html = await get("/checkout?id=" + id);
     assert.ok(html.includes("/login?next=/checkout&amp;product=" + id));
     const resume = await begin("login", {

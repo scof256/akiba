@@ -49,6 +49,22 @@ globalThis.fetch = async (input, options) => {
     req.headers.get("x-api-key") !== "test-only-credential"
   )
     throw Error("Wrong authorization");
+  if (url.pathname === "/api/v1/transactions/status" && req.method === "GET") {
+    const reference = url.searchParams.get("reference");
+    const collection = sessions.get(reference);
+    if (!collection?.externalReferenceID)
+      return new Response(null, { status: 404 });
+    return Response.json({
+      success: "true",
+      reference,
+      transactionType: "mobile_collection",
+      Currency: collection.Currency,
+      amount: String(collection.amount),
+      msisdn: "+256****" + collection.msisdn.slice(-4),
+      network: collection.network,
+      ...JSON.parse(readFileSync(process.env.SQLITE_FILE + ".mobile", "utf8")),
+    });
+  }
   if (url.pathname === momo && req.method === "POST") {
     const order = await req.json();
     appendFileSync(
@@ -57,11 +73,13 @@ globalThis.fetch = async (input, options) => {
     );
     if (order.msisdn.endsWith("098"))
       return Response.json({ errorCode: "KC03" }, { status: 422 });
+    const kacyberReference = "KUG" + randomUUID();
+    sessions.set(kacyberReference, order);
     return Response.json(
       {
         success: "true",
         status: "pending",
-        kacyberReference: "KUG" + randomUUID(),
+        kacyberReference,
       },
       { status: 202 },
     );

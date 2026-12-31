@@ -563,6 +563,8 @@ function Pending({
   number,
   status,
   receipt = false,
+  tier,
+  stage,
   onRetry,
   product,
 }) {
@@ -577,6 +579,8 @@ function Pending({
   const failed = state === "failed";
   const completed = state === "paid" || state === "test_completed";
   const test = state === "test_completed";
+  const download =
+    receipt && state === "paid" && tier !== "Basic" && stage !== "deposit";
   useEffect(() => {
     if (receipt) panel.current?.focus();
     if (state === "paid") window.dispatchEvent(new Event("akiba:cart"));
@@ -600,7 +604,7 @@ function Pending({
       } catch {
         if (!stopped)
           warn(
-            "We couldn’t reach the payment service. We’ll check again shortly.",
+            "We couldn’t confirm this payment yet. We’ll check again. If you were charged, don’t pay again.",
           );
       } finally {
         if (!stopped) setChecking(false);
@@ -725,9 +729,14 @@ function Pending({
             Return to product
           </a>
         ) : null)}
+      {download && (
+        <a className="buy-primary" href={"/api/v1/file?id=" + id} download>
+          Download product <ArrowRight size={16} />
+        </a>
+      )}
       {receipt && (
         <a
-          className={completed ? "buy-primary" : "buy-text"}
+          className={completed && !download ? "buy-primary" : "buy-text"}
           href={"/vault#order-" + id}
         >
           {completed ? "Open my Vault" : "Check my vault"}{" "}
@@ -778,6 +787,7 @@ export function Pay({
     return (
       <Pending
         {...pending}
+        tier={tier}
         receipt={!!onStage}
         onRetry={() => {
           key.current = null;
@@ -830,6 +840,7 @@ export function Pay({
         start({
           ...result,
           amount,
+          stage: deposit ? "deposit" : "full",
           number: masked(phone),
           network: hosted ? "kacyber" : data.network,
         });

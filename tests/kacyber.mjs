@@ -1,3 +1,4 @@
+import { PDFDocument } from "pdf-lib";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -382,6 +383,9 @@ export async function kacyberTest(
     return;
   }
   const directTests = async () => {
+    const enquiry = (status, fields = {}) =>
+      writeFileSync(file + ".mobile", JSON.stringify({ status, ...fields }));
+    enquiry("pending");
     const status = async (id, identity) =>
       (
         await (
@@ -461,6 +465,107 @@ export async function kacyberTest(
     await mobile("mtn", "0771230050", true);
     await mobile("airtel", "0701230051", true);
     await mobile("airtel", "0751230052", false);
+    // A handset collection may settle even if the callback never arrives.
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    run(
+      "INSERT INTO ak_chunks VALUES('file',0,?)",
+      Buffer.from(await pdf.save()).toString("base64"),
+    );
+    run(
+      "INSERT INTO ak_tiers VALUES(?,'Full access','PDF',1500,'file')",
+      product,
+    );
+    for (const [method, phone, identity] of [
+      ["airtel", "0751230050", buyer],
+      ["mtn", "0771230051", "ak_device=" + randomUUID()],
+    ]) {
+      const sale = {
+        ...order,
+        amount: 1500,
+        tier: "Full access",
+        phone,
+        method,
+        requestKey: randomUUID(),
+      };
+      const { id } = await post("v1/checkout", sale, identity, 202);
+      const count = requests().length;
+      const getOrder = (action, who = identity) =>
+        fetch(base + "/api/v1/" + action + "?id=" + id, {
+          headers: { cookie: who },
+        });
+      assert.equal((await getOrder("status", seller)).status, 404);
+      assert.equal((await getOrder("file")).status, 403);
+      enquiry("pending");
+      assert.equal(await status(id, identity), "pending");
+      for (const mismatch of [
+        { amount: "15000" },
+        { reference: "KUG-wrong" },
+        { msisdn: "+256****0011" },
+        { Currency: "USD" },
+        { transactionType: "mobile_payout" },
+        { network: "CARD" },
+        { success: false },
+        { externalReference: randomUUID() },
+      ]) {
+        enquiry("COMPLETED", mismatch);
+        assert.equal((await getOrder("status")).status, 409);
+      }
+      assert.equal(
+        one("select status from ak_orders where id=?", id).status,
+        "pending",
+      );
+      assert.equal((await getOrder("file")).status, 403);
+      enquiry("COMPLETED");
+      if (method === "mtn") {
+        const sweep = await fetch(base + "/api/v1/reconcile", {
+          headers: { authorization: "Bearer " + secret },
+        });
+        assert.equal(sweep.status, 200);
+        assert.equal(
+          one("select status from ak_orders where id=?", id).status,
+          sandbox ? "pending" : "paid",
+        );
+      }
+      const completed = sandbox ? "test_completed" : "paid";
+      assert.deepEqual(
+        await Promise.all([status(id, identity), status(id, identity)]),
+        [completed, completed],
+      );
+      assert.equal(requests().length, count);
+      assert.equal(
+        one("select count(*) n from ak_licenses where order_id=?", id).n,
+        sandbox ? 0 : 1,
+      );
+      assert.equal(
+        one("select count(*) n from ak_transfers where order_id=?", id).n,
+        sandbox ? 0 : 1,
+      );
+      const fileResponse = await getOrder("file");
+      assert.equal(fileResponse.status, sandbox ? 403 : 200);
+      assert.equal((await getOrder("file", seller)).status, 404);
+      if (!sandbox) {
+        assert.match(await get("/vault", identity), /Download .*guide.pdf/s);
+        const delivered = await PDFDocument.load(
+          await fileResponse.arrayBuffer(),
+        );
+        assert.equal(delivered.getPageCount(), 1);
+        assert.equal(delivered.getAuthor(), "AKIBA");
+      }
+    }
+    enquiry("EXPIRED");
+    const declined = await post(
+      "v1/checkout",
+      { ...order, method: "mtn", requestKey: randomUUID() },
+      buyer,
+      202,
+    );
+    assert.equal(await status(declined.id, buyer), "failed");
+    assert.equal(
+      one("select count(*) n from ak_licenses where order_id=?", declined.id).n,
+      0,
+    );
+
     const device = "ak_device=" + randomUUID();
     await post(
       "v1/checkout",

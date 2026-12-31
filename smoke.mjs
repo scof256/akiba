@@ -163,7 +163,12 @@ const noKaCyber = {
   KACYBER_CALLBACK_SECRET: "",
   KACYBER_ENV: "",
 };
-async function storefront(t, simulator = true, hosted = false) {
+async function storefront(
+  t,
+  simulator = true,
+  hosted = false,
+  ownerEmail = "",
+) {
   const dir = mkdtempSync(join(tmpdir(), "akiba-"));
   const port = 3500 + Math.floor(Math.random() * 10000);
   const base = "http://127.0.0.1:" + port;
@@ -225,6 +230,7 @@ async function storefront(t, simulator = true, hosted = false) {
             }
           : {}),
         CRON_SECRET: secret,
+        AKIBA_SUPERADMIN_EMAIL: ownerEmail,
         AKIBA_REVIEWERS: "review@example.org",
       },
     },
@@ -2239,6 +2245,7 @@ test("Gateway verifies references and amounts before fulfilling signed callbacks
         WORKOS_COOKIE_PASSWORD: randomUUID(),
         RESEND_API_KEY: "mail-fixture",
         MAIL_FROM: "tickets@example.org",
+        AKIBA_SUPERADMIN_EMAIL: "",
         AKIBA_REVIEWERS: "review@example.org",
       },
     },
@@ -2960,6 +2967,103 @@ test("Vendor decisions, content reports, privacy and immediate suspension", asyn
     /Review of reported content/,
   );
   assert.match(await get(reviewPath, admin), /vendor-suspended/);
+});
+
+test("Configured superadmin overrides database and reviewer access for verified WorkOS accounts only", async (t) => {
+  const { dir, base, signIn, get } = await storefront(
+    t,
+    true,
+    false,
+    "  GOOGLE@Example.org  ",
+  );
+  const old = await signIn("signup", { email: "old@example.org" });
+  const reviewer = await signIn("signup", { email: "review@example.org" });
+  const db = new DatabaseSync(join(dir, "test.sqlite"));
+  t.after(() => db.close());
+  const status = async (cookie) =>
+    (
+      await fetch(base + "/admin/roles", {
+        headers: { cookie },
+        redirect: "manual",
+      })
+    ).status;
+  assert.equal(
+    (await fetch(base + "/admin", { headers: { cookie: reviewer } })).status,
+    404,
+  );
+  db.prepare(
+    "INSERT INTO ak_staff_access(member,identity_id,superadmin) SELECT id,workos_id,1 FROM members WHERE email=?",
+  ).run("old@example.org");
+  assert.equal(await status(old), 404);
+  const owner = await signIn("google", { email: "google@example.org" });
+  const props = async (path) =>
+    JSON.parse(
+      (await get(path, owner)).match(
+        /<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s,
+      )[1],
+    ).props.pageProps;
+  const { people, user } = await props("/admin/roles");
+  assert.equal(people[0].id, user.id);
+  assert.deepEqual(
+    people.filter((p) => p.staff.includes("superadmin")).map((p) => p.id),
+    [user.id],
+  );
+  assert.deepEqual((await props("/admin/users/" + user.id)).item.staff, [
+    "superadmin",
+  ]);
+  const users = (await props("/admin/users")).rows;
+  assert.deepEqual(
+    users.filter((u) => u.superadmin).map((u) => u.id),
+    [user.id],
+  );
+  const target = people.find((p) => p.email === "review@example.org");
+  const grant = async (cookie, person, roles) =>
+    (
+      await fetch(base + "/api/v1/staff", {
+        method: "POST",
+        headers: { cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "set",
+          id: person.id,
+          email: person.email,
+          version: person.version,
+          roles,
+          reason: "Support coverage",
+        }),
+      })
+    ).status;
+  assert.equal(await grant(old, target, ["support"]), 403);
+  assert.equal(await grant(owner, people[0], ["admin"]), 403);
+  assert.equal(await grant(owner, target, ["support"]), 200);
+  assert.match(await get("/admin", reviewer), /Support agent/);
+  assert.equal(await status(reviewer), 404);
+  assert.equal(
+    db.prepare("SELECT actor FROM ak_staff_log WHERE target=?").get(target.id)
+      .actor,
+    user.id,
+  );
+  assert.equal(
+    db
+      .prepare("SELECT count(*) n FROM ak_staff_access WHERE member=?")
+      .get(user.id).n,
+    0,
+  );
+  db.prepare("UPDATE members SET workos_id='changed' WHERE id=?").run(user.id);
+  assert.equal(await status(owner), 307);
+});
+
+test("A list cannot grant owner or legacy reviewer access", async (t) => {
+  const { base, signIn } = await storefront(
+    t,
+    true,
+    false,
+    "review@example.org,other@example.org",
+  );
+  const cookie = await signIn("signup", { email: "review@example.org" });
+  assert.equal(
+    (await fetch(base + "/admin", { headers: { cookie } })).status,
+    404,
+  );
 });
 
 test("Superadmin delegates scoped tools, audits role changes and revokes active sessions", async (t) => {

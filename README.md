@@ -42,7 +42,9 @@ After signing in, open **Admin dashboard → User roles**. The [roles page](/adm
 
 Only the superadmin can manage staff. The roles page cannot create a second superadmin, edit its own access, or grant seller verification. A vendor application still requires an independent review. Staff access is bound to the member and the verified WorkOS identity. A user must complete registration before appearing in the list.
 
-For a new installation, the database operator must confirm the owner independently and provision a single existing verified member in `ak_staff_access` with the matching `identity_id` and `superadmin=1`. Record that change in `ak_staff_log` in the same transaction. Keep owner recovery under database operator control. There is no public signup path for superadmin. The old `AKIBA_REVIEWERS` environment list grants administrator permissions only while no superadmin exists. Once provisioned, assign staff through the roles page and remove that legacy setting.
+Set `AKIBA_SUPERADMIN_EMAIL` to one trusted, verified WorkOS sign-in email in the server's private `.env` or hosting environment. Restart or redeploy, sign in with that account and open **Admin dashboard → User roles**. No database edits are needed. Never use a public variable or commit the address. The value ignores surrounding spaces and case. Lists and wildcards grant no owner access.
+
+While configured, only that account has superadmin access. Changing the address and redeploying moves that access, including for existing sessions. Separately assigned staff permissions are preserved. A blank or missing setting restores the original database owner if one exists. The legacy `AKIBA_REVIEWERS` list grants administrator permissions only if neither owner is configured. Remove the legacy list after setup.
 
 | Access | How it is granted | Scope |
 | --- | --- | --- |
@@ -51,7 +53,7 @@ For a new installation, the database operator must confirm the owner independent
 | Approved vendor | Independent identity and payout review | Publishing, sales reports, eligible payouts and promotions |
 | Product editor | Selling access plus a current invitation to a seller’s team | Assigned products only, while both parties can sell |
 | Door staff | Explicit event invitation to a verified email | Admission checks for that event |
-| Superadmin | Database owner setup | Staff access management, history and all administrator tools |
+| Superadmin | Server setting `AKIBA_SUPERADMIN_EMAIL` | Staff access management, history and all administrator tools |
 | Administrator | Superadmin | Marketplace settings, all specialist tools, users and activity log |
 | Vendor reviewer | Superadmin | Vendor applications, verification, suspension and listing moderation |
 | Support agent | Superadmin | Reports, support inbox and replies |

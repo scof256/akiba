@@ -220,7 +220,7 @@ async function storefront(t, simulator = true, hosted = false) {
               KACYBER_API_KEY: "test-only-credential",
               KACYBER_CALLBACK_SECRET: secret,
               KACYBER_ENV: hosted === "sandbox" ? "sandbox" : "live",
-              KACYBER_DIRECT_METHODS: "momo,card",
+              KACYBER_DIRECT_METHODS: hosted === "online" ? "" : "momo,card",
               AKIBA_PREMIUM_ENABLED: "1",
             }
           : {}),
@@ -329,6 +329,9 @@ async function storefront(t, simulator = true, hosted = false) {
 
 test("KaCyberPay hosted product, ticket and Premium payments", async (t) =>
   kacyberTest(t, await storefront(t, false, true)));
+
+test("Online product checkout offers hosted Mobile Money and debit cards without a wallet", async (t) =>
+  kacyberTest(t, await storefront(t, false, "online"), false, true));
 
 test("KaCyberPay sandbox receipts never issue access or earnings", async (t) =>
   kacyberTest(t, await storefront(t, false, "sandbox"), true));

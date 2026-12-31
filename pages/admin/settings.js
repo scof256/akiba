@@ -130,9 +130,9 @@ export default function Settings({ user, initial, checkout, methods }) {
           <>
             <p>
               {[
-                "Hosted checkout",
-                methods.includes("mtn") && "MTN and Airtel Money",
-                methods.includes("card") && "Visa and Mastercard",
+                "Online checkout · Mobile Money and debit cards",
+                methods.includes("mtn") && "Direct MTN and Airtel Money",
+                methods.includes("card") && "Direct Visa and Mastercard",
               ]
                 .filter(Boolean)
                 .join(" · ")}

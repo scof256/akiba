@@ -330,8 +330,10 @@ export default function Premium({
                   >
                     {available.momo && (
                       <option value="momo">
-                        {available.hosted ? "KaCyberPay" : "Mobile Money"} · Pay
-                        once
+                        {available.hosted
+                          ? "Mobile Money or debit card"
+                          : "Mobile Money"}{" "}
+                        · Pay once
                       </option>
                     )}
                     {available.stripe && (

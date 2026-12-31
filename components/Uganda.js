@@ -18,6 +18,7 @@ import {
   tiers,
   networks,
   collectionError,
+  checkoutChoices,
   mobileMethod,
   phoneNumber,
   depositFor,
@@ -118,11 +119,11 @@ export function Share({ title, path, origin }) {
     </div>
   );
 }
-export function Phone({ fixed, hosted = false }) {
+export function Phone({ fixed, hosted = false, label = "Mobile number" }) {
   return (
     <div className="ug-fields">
       <label>
-        Mobile number
+        {label}
         <input
           type="tel"
           name="phone"
@@ -613,6 +614,13 @@ function Pending({ id, mode, network, amount, method }) {
     </div>
   );
 }
+const checkoutLabels = {
+  mtn: "MTN Mobile Money",
+  airtel: "Airtel Money",
+  hosted_momo: "Mobile Money",
+  hosted_card: "Debit card",
+  card: "Debit card",
+};
 function Pay({
   product,
   tier,
@@ -623,14 +631,18 @@ function Pay({
   parent,
   hosted,
   methods = [],
+  preview = false,
 }) {
-  const [method, setMethod] = useState("hosted");
+  const choices = hosted ? checkoutChoices(methods) : [];
+  const [method, setMethod] = useState(choices[0]);
+  const card = method === "card" || method === "hosted_card";
   const [pending, start] = useState(null),
     key = useRef(null);
   const { run, error, busy } = useAction();
   if (pending) return <Pending {...pending} />;
   function pay(e) {
     e.preventDefault();
+    if (preview) return;
     const data = Object.fromEntries(new FormData(e.currentTarget));
     run(async () => {
       if (!parent) {
@@ -663,10 +675,10 @@ function Pay({
       {hosted && mode === "sandbox" && (
         <strong>Test only. No product access or seller earnings.</strong>
       )}
-      {hosted && methods.length > 0 && (
+      {hosted && (
         <fieldset disabled={busy}>
           <legend>Payment method</legend>
-          {[...methods, "hosted"].map((value) => (
+          {choices.map((value) => (
             <label className="ak-option" key={value}>
               <input
                 type="radio"
@@ -676,49 +688,53 @@ function Pay({
                 onChange={() => setMethod(value)}
               />
               <span>
-                {
-                  {
-                    mtn: "MTN Mobile Money",
-                    airtel: "Airtel Money",
-                    card: "Visa or Mastercard",
-                    hosted: "KaCyberPay checkout",
-                  }[value]
-                }
+                {checkoutLabels[value]}
+                {value === "hosted_momo" && (
+                  <small>MTN Mobile Money or Airtel Money</small>
+                )}
+                {(value === "card" || value === "hosted_card") && (
+                  <small>Visa or Mastercard</small>
+                )}
               </span>
             </label>
           ))}
         </fieldset>
       )}
-      {!parent && (
-        <label>
-          Full name on your license
-          <input name="name" required maxLength={80} autoComplete="name" />
-        </label>
+      {preview ? (
+        <small>
+          Share the product link so buyers can pay. You can’t buy your own
+          product.
+        </small>
+      ) : (
+        <>
+          {!parent && (
+            <label>
+              Full name on your license
+              <input name="name" required maxLength={80} autoComplete="name" />
+            </label>
+          )}
+          <Phone
+            hosted={hosted}
+            label={card ? "Contact number" : "Mobile number"}
+          />
+          <small>
+            {parent && "Use your original phone number. "}
+            {card
+              ? "Enter your debit card details on KaCyberPay’s secure page."
+              : method === "hosted_momo"
+                ? "Choose MTN or Airtel on KaCyberPay, then approve the request on your phone."
+                : "Approve the request on your phone. Never enter your PIN here."}
+          </small>
+          {error}
+          <Button type="submit" disabled={busy || mode === "disabled"}>
+            {busy
+              ? "Requesting payment…"
+              : (hosted && !mobileMethod(method)
+                  ? "Continue to pay "
+                  : "Pay ") + ugx(amount)}
+          </Button>
+        </>
       )}
-      <Phone hosted={hosted} />
-      <small>
-        {mobileMethod(method)
-          ? parent
-            ? "Use your original number. Approve the request on your phone."
-            : "Approve the request on your phone. Never enter a PIN here."
-          : method === "card"
-            ? parent
-              ? "Use your original phone number. Enter card details only on KaCyberPay."
-              : "Enter your card details on the secure KaCyberPay page."
-            : hosted
-              ? parent
-                ? "Use the phone number from your deposit. Complete your balance on KaCyberPay."
-                : "Choose Mobile Money, card or wallet on KaCyberPay. Your purchase will appear in your vault."
-              : parent
-                ? "Use the same phone and network as your deposit."
-                : "Approve on your phone. Your purchase will appear in this browser’s vault."}
-      </small>
-      {error}
-      <Button type="submit" disabled={busy || mode === "disabled"}>
-        {busy
-          ? "Requesting payment…"
-          : "Pay " + ugx(amount) + (hosted ? " with KaCyberPay" : " with MoMo")}
-      </Button>
     </form>
   );
 }
@@ -763,7 +779,7 @@ export function CheckoutNotice({ checkout, user, seller = false }) {
         Buyers can pay now. Your earnings stay on hold until you link a payout
         wallet and the hold period ends.
         <a className="ug-link" href="/wallet">
-          Link a wallet to receive earnings
+          Manage vendor payouts
         </a>
       </div>
     );
@@ -808,67 +824,60 @@ export function MobileBuy({
   const path = listingPath + (canRefer && refer ? "?ref=" + wallet.handle : "");
   return (
     <div className="ug-stack">
-      {user?.id === item.owner ? (
-        <>
-          <CheckoutNotice checkout={mobile.checkout} user={user} seller />
-          {mobile.checkout !== "payout_pending" && (
-            <a href="/wallet" className="ak-cta">
-              Manage listing
-            </a>
-          )}
-        </>
-      ) : (
-        <>
-          <fieldset>
-            <legend>
-              {mobile.tiers.length > 1
-                ? "Choose a package"
-                : mobile.hosted
-                  ? "Pay with KaCyberPay"
-                  : "Pay with Mobile Money"}
-            </legend>
-            {mobile.tiers.map((t, i) => (
-              <label key={t.tier} className="ak-option">
-                <input
-                  type="radio"
-                  name="tier"
-                  checked={index === i}
-                  onChange={() => {
-                    select(i);
-                    change(false);
-                  }}
-                />
-                <span>
-                  {t.tier}
-                  <small>{t.terms}</small>
-                </span>
-                <strong>{ugx(t.amount)}</strong>
-              </label>
-            ))}
-            {tier !== "Basic" && mobile.site && <small>{mobile.site}</small>}
-          </fieldset>
-          {!!mobile.installments && tier === "Premium" && (
-            <label className="ug-check">
-              <input
-                type="checkbox"
-                checked={partial}
-                onChange={(e) => change(e.target.checked)}
-              />
-              Pay 30% for the first plan page today. Pay{" "}
-              {ugx(amount - depositFor(amount))} later for the complete package.
-            </label>
-          )}
-          <Pay
-            key={tier + partial}
-            hosted={mobile.hosted}
-            methods={mobile.methods}
-            {...{ tier, mode, referrer }}
-            amount={partial ? depositFor(amount) : amount}
-            deposit={partial}
-            product={item.id}
-          />
-        </>
+      {user?.id === item.owner && (
+        <p className="ug-note">
+          <strong>Buyer checkout preview</strong> · You own this product.
+        </p>
       )}
+      <fieldset>
+        <legend>
+          {mobile.tiers.length > 1
+            ? "Choose a package"
+            : mobile.hosted
+              ? "Pay with KaCyberPay"
+              : "Pay with Mobile Money"}
+        </legend>
+        {mobile.tiers.map((t, i) => (
+          <label key={t.tier} className="ak-option">
+            <input
+              type="radio"
+              name="tier"
+              checked={index === i}
+              onChange={() => {
+                select(i);
+                change(false);
+              }}
+            />
+            <span>
+              {t.tier}
+              <small>{t.terms}</small>
+            </span>
+            <strong>{ugx(t.amount)}</strong>
+          </label>
+        ))}
+        {tier !== "Basic" && mobile.site && <small>{mobile.site}</small>}
+      </fieldset>
+      {!!mobile.installments && tier === "Premium" && (
+        <label className="ug-check">
+          <input
+            type="checkbox"
+            checked={partial}
+            onChange={(e) => change(e.target.checked)}
+          />
+          Pay 30% for the first plan page today. Pay{" "}
+          {ugx(amount - depositFor(amount))} later for the complete package.
+        </label>
+      )}
+      <Pay
+        key={tier + partial}
+        preview={user?.id === item.owner}
+        hosted={mobile.hosted}
+        methods={mobile.methods}
+        {...{ tier, mode, referrer }}
+        amount={partial ? depositFor(amount) : amount}
+        deposit={partial}
+        product={item.id}
+      />
       {canRefer ? (
         <label className="ug-check">
           <input
@@ -879,6 +888,7 @@ export function MobileBuy({
           Include my referral and earn 10% on eligible sales
         </label>
       ) : (
+        user?.id !== item.owner &&
         mobile.referrals &&
         !wallet && (
           <a className="ug-link" href="/earn">

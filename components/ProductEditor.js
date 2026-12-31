@@ -692,15 +692,21 @@ export default function ProductEditor({
         {error}
         {progress && <span role="status">{progress}</span>}
       </Form>
-      {!lms && user.canSell && mobile && !paused && !unavailable && !linked && (
-        <div id="payout-wallet">
-          <Connect
-            mode={mode}
-            hosted={hosted}
-            onLinked={() => setLinked(true)}
-          />
-        </div>
-      )}
+      {!lms &&
+        user.canSell &&
+        mobile &&
+        !hosted &&
+        !paused &&
+        !unavailable &&
+        !linked && (
+          <div id="payout-wallet">
+            <Connect
+              mode={mode}
+              hosted={hosted}
+              onLinked={() => setLinked(true)}
+            />
+          </div>
+        )}
     </>
   );
 }

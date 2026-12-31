@@ -156,13 +156,17 @@ export async function kacyberTest(
     html,
     /card or wallet|value="hosted"|Link a wallet to receive/,
   );
+  assert.doesNotMatch(html, /confirmOwnPurchase/);
+  const listing = "/l/" + product;
+  const own = await get(listing, seller);
+  assert.match(own, /name="confirmOwnPurchase"/);
+  assert.match(own, /name="phone"/);
+  assert.match(own, /Debit card/);
+  assert.match(own, sandbox ? /No real money moves/ : /deducts UGX 3,000/);
+  assert.doesNotMatch(own, /Buyer checkout preview|Link a wallet/);
+  assert.doesNotMatch(await get(listing, buyer), /confirmOwnPurchase/);
   if (onlineOnly) {
-    const listing = "/l/" + product;
-    const preview = await get(listing, seller);
-    assert.match(preview, /Buyer checkout preview/);
-    assert.match(preview, /Debit card/);
-    assert.match(preview, /MTN Mobile Money or Airtel Money/);
-    assert.doesNotMatch(preview, /name="phone"|Link a wallet|Continue to pay/);
+    assert.match(own, /MTN Mobile Money or Airtel Money/);
     await post("v1/checkout", { ...order, method: "hosted_card" }, seller, 400);
     await post("v1/checkout", { ...order, method: "wallet" }, cookie, 400);
     await post("v1/checkout", { ...order, method: "card" }, cookie, 400);
@@ -199,6 +203,80 @@ export async function kacyberTest(
       provider("OPEN");
     }
     assert.equal(requests().length, 2);
+    // A signed-in seller can buy with or without a wallet. Two previous
+    // independent sales plus one own purchase must not lift the payout hold.
+    run(
+      "INSERT INTO ak_wallets(member,handle,phone,network,display_name,verified,created) SELECT id,'promoter','256771230003','mtn','Promoter',1,? FROM members WHERE email=?",
+      now,
+      buyerAccount.email,
+    );
+    for (const method of ["hosted_card", "hosted_momo"]) {
+      if (method === "hosted_momo")
+        run(
+          "INSERT INTO ak_wallets(member,handle,phone,network,display_name,verified,created) VALUES(?,'fixture','256771230001','mtn','Creator',0,?)",
+          owner,
+          now,
+        );
+      const data = {
+        ...order,
+        method,
+        phone: "0771230001",
+        ref: "promoter",
+        requestKey: randomUUID(),
+        confirmOwnPurchase: "live",
+      };
+      await post(
+        "v1/checkout",
+        { ...data, confirmOwnPurchase: "sandbox" },
+        seller,
+        400,
+      );
+      await post(
+        "v1/checkout",
+        data,
+        cookie,
+        method === "hosted_card" ? 409 : 400,
+      );
+      const created = await post("v1/checkout", data, seller, 202);
+      assert.deepEqual(await post("v1/checkout", data, seller, 202), created);
+      const row = one(
+        "SELECT buyer,owner,status,affiliate FROM ak_orders WHERE id=?",
+        created.id,
+      );
+      assert.equal(row.buyer, owner);
+      assert.equal(row.owner, owner);
+      assert.equal(row.affiliate, null);
+      assert.equal(row.status, "pending");
+      assert.equal(
+        one("SELECT count(*) n FROM ak_licenses WHERE order_id=?", created.id)
+          .n,
+        0,
+      );
+      provider("PAID");
+      await callback(created.id, 204);
+      await callback(created.id, 204);
+      assert.equal(
+        one("SELECT count(*) n FROM ak_licenses WHERE order_id=?", created.id)
+          .n,
+        1,
+      );
+      assert.equal(
+        one(
+          "SELECT sum(delta) fee FROM ak_postings WHERE order_id=? AND account='platform'",
+          created.id,
+        ).fee,
+        3000,
+      );
+      const transfer = one(
+        "SELECT status,amount FROM ak_transfers WHERE order_id=?",
+        created.id,
+      );
+      assert.equal(transfer.status, "held");
+      assert.equal(transfer.amount, 12000);
+      assert.match(await get("/vault", seller), /View licensed plan/);
+      provider("OPEN");
+    }
+    assert.equal(requests().length, 4);
     return;
   }
   const directTests = async () => {
@@ -451,7 +529,7 @@ export async function kacyberTest(
   const guest = "ak_device=" + randomUUID();
   const sale = { ...order, phone: "0771230057", requestKey: randomUUID() };
   assert.match(await get(direct, guest), /Pay with KaCyberPay/);
-  assert.match(await get(direct, seller), /Buyer checkout preview/);
+  assert.match(await get(direct, seller), /name="confirmOwnPurchase"/);
   run("UPDATE ak_runtime SET setting='sandbox' WHERE name='mode'");
   assert.match(await get(direct, guest), /UGX checkout is paused across AKIBA/);
   run("UPDATE ak_runtime SET setting='live' WHERE name='mode'");

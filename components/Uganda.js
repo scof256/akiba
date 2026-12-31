@@ -22,6 +22,7 @@ import {
   mobileMethod,
   phoneNumber,
   depositFor,
+  split,
   sharePath,
   chunkBytes,
 } from "../lib/uganda";
@@ -631,7 +632,7 @@ function Pay({
   parent,
   hosted,
   methods = [],
-  preview = false,
+  ownProduct = false,
 }) {
   const choices = hosted ? checkoutChoices(methods) : [];
   const [method, setMethod] = useState(choices[0]);
@@ -642,7 +643,6 @@ function Pay({
   if (pending) return <Pending {...pending} />;
   function pay(e) {
     e.preventDefault();
-    if (preview) return;
     const data = Object.fromEntries(new FormData(e.currentTarget));
     run(async () => {
       if (!parent) {
@@ -700,41 +700,46 @@ function Pay({
           ))}
         </fieldset>
       )}
-      {preview ? (
-        <small>
-          Share the product link so buyers can pay. You can’t buy your own
-          product.
-        </small>
-      ) : (
-        <>
-          {!parent && (
-            <label>
-              Full name on your license
-              <input name="name" required maxLength={80} autoComplete="name" />
-            </label>
-          )}
-          <Phone
-            hosted={hosted}
-            label={card ? "Contact number" : "Mobile number"}
-          />
-          <small>
-            {parent && "Use your original phone number. "}
-            {card
-              ? "Enter your debit card details on KaCyberPay’s secure page."
-              : method === "hosted_momo"
-                ? "Choose MTN or Airtel on KaCyberPay, then approve the request on your phone."
-                : "Approve the request on your phone. Never enter your PIN here."}
-          </small>
-          {error}
-          <Button type="submit" disabled={busy || mode === "disabled"}>
-            {busy
-              ? "Requesting payment…"
-              : (hosted && !mobileMethod(method)
-                  ? "Continue to pay "
-                  : "Pay ") + ugx(amount)}
-          </Button>
-        </>
+      {!parent && (
+        <label>
+          Full name on your license
+          <input name="name" required maxLength={80} autoComplete="name" />
+        </label>
       )}
+      <Phone
+        hosted={hosted}
+        label={card ? "Contact number" : "Mobile number"}
+      />
+      <small>
+        {parent && "Use your original phone number. "}
+        {card
+          ? "Enter your debit card details on KaCyberPay’s secure page."
+          : method === "hosted_momo"
+            ? "Choose MTN or Airtel on KaCyberPay, then approve the request on your phone."
+            : "Approve the request on your phone. Never enter your PIN here."}
+      </small>
+      {ownProduct && (
+        <label className="ug-check ug-note" key={method}>
+          <input
+            type="checkbox"
+            name="confirmOwnPurchase"
+            value={mode}
+            required
+          />
+          <span>
+            {mode === "live"
+              ? `I’m buying my own product for ${ugx(amount)}. This is a real sale. AKIBA deducts ${ugx(split(amount, false).platform)} from my proceeds.`
+              : "I’m testing checkout on my own product. No real money moves."}
+          </span>
+        </label>
+      )}
+      {error}
+      <Button type="submit" disabled={busy || mode === "disabled"}>
+        {busy
+          ? "Requesting payment…"
+          : (hosted && !mobileMethod(method) ? "Continue to pay " : "Pay ") +
+            ugx(amount)}
+      </Button>
     </form>
   );
 }
@@ -800,6 +805,7 @@ export function MobileBuy({
   const [index, select] = useState(0),
     [partial, change] = useState(false);
   const { tier, amount } = mobile.tiers[index];
+  const ownProduct = user?.id === item.owner;
   const canRefer =
     mobile.referrals && wallet && !wallet.suspended && user.id !== item.owner;
   const [refer, toggle] = useState(false);
@@ -824,11 +830,6 @@ export function MobileBuy({
   const path = listingPath + (canRefer && refer ? "?ref=" + wallet.handle : "");
   return (
     <div className="ug-stack">
-      {user?.id === item.owner && (
-        <p className="ug-note">
-          <strong>Buyer checkout preview</strong> · You own this product.
-        </p>
-      )}
       <fieldset>
         <legend>
           {mobile.tiers.length > 1
@@ -869,8 +870,8 @@ export function MobileBuy({
         </label>
       )}
       <Pay
-        key={tier + partial}
-        preview={user?.id === item.owner}
+        key={[item.id, tier, amount, partial, ownProduct, mode].join(":")}
+        ownProduct={ownProduct}
         hosted={mobile.hosted}
         methods={mobile.methods}
         {...{ tier, mode, referrer }}
@@ -979,6 +980,7 @@ function Purchase({ order: o, hosted, methods }) {
                   </summary>
                   <Pay
                     parent={o.id}
+                    ownProduct={Number(o.own_product) === 1}
                     methods={methods}
                     hosted={hosted}
                     mode={o.mode}

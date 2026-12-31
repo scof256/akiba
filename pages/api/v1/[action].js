@@ -17,7 +17,11 @@ import { review, importStatements } from "../../../lib/review";
 import { member, query, transaction } from "../../../lib/db";
 import { device, getOrder, checkMode } from "../../../lib/vault";
 import { authKit } from "../../../lib/workos";
-import { paymentMode, requireValue as check } from "../../../lib/ak-config";
+import {
+  hostedCheckout,
+  paymentMode,
+  requireValue as check,
+} from "../../../lib/ak-config";
 import {
   walletAction,
   createOrder,
@@ -198,7 +202,7 @@ export default async function handler(req, res) {
             user.id,
           );
           check(
-            !wallet?.suspended && (paused || wallet),
+            !wallet?.suspended && (paused || hostedCheckout() || wallet),
             "Connect an active wallet first.",
             403,
           );

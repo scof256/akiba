@@ -251,7 +251,7 @@ export default function ProductEditor({
   const unavailable = !stores.length || !!wallet?.suspended;
   const paused = mode === "disabled";
   const canPublish =
-    user.canSell && mobile && !unavailable && (paused || linked);
+    user.canSell && mobile && !unavailable && (paused || linked || hosted);
   const membership = kind === "membership";
   const lms = kind === "lms" && !p.id;
   function save(e) {
@@ -641,6 +641,12 @@ export default function ProductEditor({
                 )}
                 {canPublish ? (
                   <>
+                    {hosted && !linked && (
+                      <small>
+                        You can accept payments now. Earnings stay on hold until
+                        you link your payout wallet.
+                      </small>
+                    )}
                     {paused && (
                       <small>
                         Only the listing and preview will be public. The full

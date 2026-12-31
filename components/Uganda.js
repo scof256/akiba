@@ -231,7 +231,7 @@ export function Connect({ mode, hosted, onLinked, affiliate = false }) {
     </form>
   );
 }
-function Listings({ wallet, products, origin, mode }) {
+function Listings({ wallet, products, origin, mode, hosted }) {
   const { run, error, busy } = useAction();
   return (
     <>
@@ -250,7 +250,8 @@ function Listings({ wallet, products, origin, mode }) {
               <button
                 className="ug-link"
                 disabled={
-                  busy || (!p.published && !wallet && mode !== "disabled")
+                  busy ||
+                  (!p.published && !wallet && !hosted && mode !== "disabled")
                 }
                 onClick={() =>
                   run(async () => {
@@ -683,7 +684,7 @@ export function MobileBuy({
     mobile.referrals && wallet && !wallet.suspended && user.id !== item.owner;
   const [refer, toggle] = useState(false);
   const listingPath = sharePath(item.handle, item.slug, item.id);
-  if (mode === "disabled" || !item.handle)
+  if (mode === "disabled" || (!mobile.hosted && !item.handle))
     return (
       <div className="ug-stack">
         {mobile.tiers.map((t) => (
@@ -710,7 +711,9 @@ export function MobileBuy({
     <div className="ug-stack">
       {user?.id === item.owner ? (
         <a href="/wallet" className="ak-cta">
-          Manage listing
+          {mobile.hosted && !item.handle
+            ? "Link a wallet to receive earnings"
+            : "Manage listing"}
         </a>
       ) : (
         <>
@@ -900,6 +903,12 @@ export default function Uganda(props) {
         </>
       ) : !wallet ? (
         <>
+          {props.heldAmount > 0 && (
+            <p className="ug-note">
+              {ugx(props.heldAmount)} in earnings is on hold. Link your payout
+              wallet to receive it after the hold period.
+            </p>
+          )}
           {!props.hosted && props.products.length > 0 && (
             <Listings {...props} />
           )}

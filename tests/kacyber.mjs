@@ -223,6 +223,67 @@ export async function kacyberTest(
       cookie,
       502,
     );
+  // Previously published listings without a payout destination still sell.
+  run("DELETE FROM ak_wallets WHERE member=?", owner);
+  const direct = "/l/" + product;
+  const guest = "ak_device=" + randomUUID();
+  const sale = { ...order, phone: "0771230057", requestKey: randomUUID() };
+  assert.match(await get(direct, guest), /Pay with KaCyberPay/);
+  run("INSERT INTO ak_runtime VALUES(?, '1')", "hold:vendors:" + owner);
+  assert.match(await get(direct, guest), /Checkout is paused/);
+  await post("v1/checkout", sale, guest, 400);
+  run("DELETE FROM ak_runtime WHERE name=?", "hold:vendors:" + owner);
+  run(
+    "UPDATE ak_runtime SET setting='required' WHERE name='seller-verification'",
+  );
+  await post("v1/checkout", sale, guest, 400);
+  run(
+    "UPDATE ak_runtime SET setting='optional' WHERE name='seller-verification'",
+  );
+  const noWallet = await post("v1/checkout", sale, guest, 202);
+  assert.ok(noWallet.url);
+  provider("PAID");
+  await callback(noWallet.id, 204);
+  await callback(noWallet.id, 204);
+  const held = () =>
+    one("SELECT * FROM ak_transfers WHERE order_id=?", noWallet.id);
+  assert.equal(held().status, "held");
+  assert.equal(held().phone, "");
+  assert.equal(held().member, owner);
+  assert.equal(held().amount, 12000);
+  assert.equal(
+    one("SELECT count(*) n FROM ak_licenses WHERE order_id=?", noWallet.id).n,
+    1,
+  );
+  assert.match(await get("/wallet", seller), /earnings is on hold/);
+  run("UPDATE ak_transfers SET due=0 WHERE order_id=?", noWallet.id);
+  const sweep = async () =>
+    assert.equal(
+      (
+        await fetch(base + "/api/v1/reconcile", {
+          headers: { authorization: "Bearer " + secret },
+        })
+      ).status,
+      200,
+    );
+  await sweep();
+  assert.equal(held().status, "held");
+  run(
+    "INSERT INTO ak_wallets(member,handle,phone,network,display_name,verified,created) VALUES(?,'fixture','256771230001','mtn','Creator',1,?)",
+    owner,
+    now,
+  );
+  await sweep();
+  await sweep();
+  assert.equal(held().status, "queued");
+  assert.equal(held().phone, "256771230001");
+  assert.equal(
+    one(
+      "SELECT sum(delta) n FROM ak_postings WHERE order_id=? AND account='escrow'",
+      noWallet.id,
+    ).n,
+    0,
+  );
   const ticket = await post(
     "events/reserve",
     {

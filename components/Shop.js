@@ -1,3 +1,4 @@
+import DownloadLink from "./DownloadLink";
 import { ProductManager, ListingEditor } from "./ProductManager";
 import CourseLinks from "./scholar/CourseLinks";
 import { EmptyCollection } from "./PageIntro";
@@ -117,10 +118,13 @@ export default function Shop({
               ),
             )}
           </div>
-          {r.filename && (
-            <a className="btn" href={"/api/download?id=" + r.id}>
-              Download {r.filename}
-            </a>
+          {r.file_kind && (
+            <DownloadLink
+              className="btn"
+              href={"/api/download?id=" + r.id}
+              title={r.title}
+              kind={r.file_kind}
+            />
           )}
           <div className="bar">
             <Form

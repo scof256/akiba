@@ -545,7 +545,13 @@ export async function kacyberTest(
       assert.equal(fileResponse.status, sandbox ? 403 : 200);
       assert.equal((await getOrder("file", seller)).status, 404);
       if (!sandbox) {
-        assert.match(await get("/vault", identity), /Download .*guide.pdf/s);
+        const vault = await get("/vault", identity);
+        assert.match(vault, /Download PDF/);
+        assert.doesNotMatch(vault, /guide\.pdf/i);
+        assert.match(
+          fileResponse.headers.get("content-disposition"),
+          /filename="Study guide\.pdf"/,
+        );
         const delivered = await PDFDocument.load(
           await fileResponse.arrayBuffer(),
         );

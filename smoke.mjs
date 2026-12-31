@@ -1,3 +1,4 @@
+import { pdfDisposition } from "./lib/download.mjs";
 import {
   approveVendor,
   application,
@@ -155,6 +156,16 @@ test("Vercel sign-in reports only invalid settings and never outputs values", as
   }
   for (const secret of [key, password])
     assert.ok(!(body + logs).includes(secret));
+});
+
+test("Book downloads use a short safe title with one PDF extension", () => {
+  const header = pdfDisposition('  Café / "Book"：\r\n Part 1.PDF ');
+  assert.equal(
+    header,
+    `attachment; filename="Cafe Book Part 1.pdf"; filename*=UTF-8''Caf%C3%A9%20Book%20Part%201.pdf`,
+  );
+  assert.match(pdfDisposition("../"), /filename="Book\.pdf"/);
+  assert.match(pdfDisposition("x".repeat(160)), /filename="x{60}\.pdf"/);
 });
 
 const noKaCyber = {
@@ -2482,6 +2493,13 @@ test("Phone PDF and cover can be published with checkout paused", async (t) => {
   await post("buy", { id: freeId }, other);
   const downloaded = await fetch(download, { headers: { cookie: other } });
   assert.equal(downloaded.status, 200);
+  assert.match(
+    downloaded.headers.get("content-disposition"),
+    /filename="Free book\.pdf"/,
+  );
+  const library = await get("/library", other);
+  assert.match(library, /Download PDF/);
+  assert.doesNotMatch(library, /7629\.pdf/);
   assert.ok(bytes.equals(Buffer.from(await downloaded.arrayBuffer())));
   await send("manage-product", { id: freeId, action: "delete" });
   assert.equal((await fetch(base + "/l/" + freeId)).status, 404);

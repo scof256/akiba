@@ -51,9 +51,11 @@ async function add() {
     cache: "no-store",
   });
   if (!response.ok) throw Error();
-  const name = response.headers
-    .get("content-disposition")
-    .match(/filename="([^"]+)"/)[1];
+  const disposition = response.headers.get("content-disposition");
+  const encoded = disposition.match(/; filename\*=UTF-8''([^;]+)$/i);
+  const name = encoded
+    ? decodeURIComponent(encoded[1])
+    : disposition.match(/filename="([^"]+)"/)[1];
   const row = {
     id: order,
     salt: crypto.getRandomValues(new Uint8Array(16)),

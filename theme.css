@@ -95,6 +95,11 @@ body {
 .store .btn {
   display: inline-block;
 }
+.store .btn > .lucide-download {
+  display: inline-block;
+  margin-right: 7px;
+  vertical-align: -3px;
+}
 .store :is(input:not([type="checkbox"]), textarea, select) {
   min-width: 0;
   width: 100%;

@@ -1,3 +1,4 @@
+import { pdfDisposition } from "../../../lib/download.mjs";
 import { saveVerification } from "../../../lib/seller-settings";
 import { manageProduct } from "../../../lib/product-management";
 import { adminAction } from "../../../lib/admin";
@@ -91,7 +92,9 @@ async function deliver(req, res, row) {
   res.setHeader("Content-Type", "application/octet-stream");
   res.setHeader(
     "Content-Disposition",
-    'attachment; filename="' + row.filename + '"',
+    row.kind === "pdf"
+      ? pdfDisposition(row.title)
+      : 'attachment; filename="' + row.filename + '"',
   );
   for (let i = 0; i < data.length; i += 262144)
     res.write(data.subarray(i, i + 262144));

@@ -1,3 +1,4 @@
+import DownloadLink from "./DownloadLink";
 import CartForm from "./CartForm";
 import { can } from "../lib/permissions";
 import { EmptyCollection } from "./PageIntro";
@@ -1202,9 +1203,12 @@ function Purchase({ order: o, hosted, methods }) {
               </details>
             ) : (
               <div className="ug-row">
-                <a className="ak-cta" href={url}>
-                  Download {o.filename}
-                </a>
+                <DownloadLink
+                  className="ak-cta"
+                  href={url}
+                  title={o.title}
+                  kind={o.kind}
+                />
                 <a className="ug-link" href={"/offline.html?order=" + o.id}>
                   Save offline
                 </a>
